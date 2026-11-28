@@ -1,3 +1,5 @@
 audit.jsonl
+holds.json
+holds.json.tmp
 __pycache__/
 *.pyc

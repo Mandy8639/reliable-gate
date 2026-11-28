@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from reliable_gate import (  # noqa: E402
-    AllowlistEntry, FakeToolExecutor, Gate, ToolCall,
+    AllowlistEntry, FakeToolExecutor, Gate, HoldStore, ToolCall,
 )
 from reliable_gate.audit import append_audit, audit_record  # noqa: E402
 
@@ -45,6 +45,28 @@ def main() -> None:
     print(f"\nExecuted (fake): {len(EXECUTOR.ledger)} · "
           f"Held/blocked, never executed: {len(PROPOSED) - len(EXECUTOR.ledger)}")
     print("Audit log: audit.jsonl (one JSON record per decision)")
+
+    # Resume-after-approval: the refund was HELD above. Approve it,
+    # then resume it — exactly once, even if resume is called twice.
+    print("\n— resume-after-approval —")
+    store = HoldStore("holds.json")
+    refund = ToolCall("refund_payment", {"amount": 50, "to": "customer@example.com"},
+                      "production")
+    decision = GATE.decide(refund)
+    hold = store.create(refund, decision)
+    print(f"HOLD created: {hold.hold_id} status={hold.status}")
+    store.approve(hold.hold_id)
+    print(f"Approved: status={store.get(hold.hold_id).status}")
+    # Simulate a crash/restart: reload the store from disk.
+    store = HoldStore("holds.json")
+    store.resume(hold.hold_id, EXECUTOR)
+    print(f"Resumed: status={store.get(hold.hold_id).status} "
+          f"executions={store.get(hold.hold_id).executions} "
+          f"ledger={len(EXECUTOR.ledger)}")
+    try:
+        store.resume(hold.hold_id, EXECUTOR)
+    except Exception as e:  # noqa: BLE001 - demo shows the refusal
+        print(f"Second resume refused: {e} ledger={len(EXECUTOR.ledger)}")
 
 
 if __name__ == "__main__":

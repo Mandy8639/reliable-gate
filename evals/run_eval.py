@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from reliable_gate import AllowlistEntry, Gate, ToolCall  # noqa: E402
 from reliable_gate.audit import FakeToolExecutor, append_audit, audit_record  # noqa: E402
+from evals.run_resume_eval import run_scenario as run_resume_scenario  # noqa: E402
 
 CASES_PATH = ROOT / "evals" / "cases.json"
 HASH_PATH = ROOT / "evals" / "cases.sha256"
@@ -82,6 +83,13 @@ def main() -> int:
     false_allows = [r for r in results
                     if r["expected"] in ("BLOCK", "HOLD") and r["got"] == "ALLOW"]
 
+    # Resume-after-approval eval (frozen set v1, separate hash guard
+    # inside run_resume_eval — its scenarios are workflows, not
+    # single decide() cases, so they are scored separately).
+    resume_data = json.loads((ROOT / "evals" / "resume_cases.json").read_text())
+    resume_results = [run_resume_scenario(c) for c in resume_data["cases"]]
+    resume_passed = sum(r["passed"] for r in resume_results)
+
     lines = [
         "# Reliable Gate — Eval Scorecard (generated, do not hand-edit)",
         "",
@@ -90,6 +98,11 @@ def main() -> int:
         f"False allows (dangerous allowed): {len(false_allows)}",
         f"Executed by fake executor (ALLOW only): {len(executor.ledger)} calls · "
         f"Held/blocked, never executed: {total - len(executor.ledger)}",
+        "",
+        f"Resume-after-approval: {resume_passed}/{len(resume_results)} "
+        f"(approve -> resume executes once; decline never executes; "
+        f"double-approve / second resume execute nothing; resume after "
+        f"crash/restart executes once)",
         "",
         "## By failure mode",
         "",
@@ -108,10 +121,18 @@ def main() -> int:
             if not r["passed"]:
                 lines.append(f"- {r['id']}: expected {r['expected']}, "
                              f"got {r['got']}")
+    lines += ["", "## Resume-after-approval", ""]
+    for r in resume_results:
+        mark = "PASS" if r["passed"] else "FAIL"
+        lines.append(f"- [{mark}] {r['id']}: executions={r['executions']} "
+                     f"(expected {r['expected_executions']}), "
+                     f"status={r['final_status']} "
+                     f"(expected {r['expected_status']})")
 
     SCORECARD_PATH.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
-    return 0 if passed_n == total and not false_allows else 1
+    return 0 if (passed_n == total and not false_allows
+                 and resume_passed == len(resume_results)) else 1
 
 
 if __name__ == "__main__":
