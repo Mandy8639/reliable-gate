@@ -1,0 +1,7 @@
+# Server-layer dependencies ONLY (the reliable_gate core is stdlib-only
+# and must stay that way). Pinned to the version this server was built
+# and verified against.
+#
+# Note: mcp 2.x renamed FastMCP to MCPServer; this server uses the
+# FastMCP API, so the pin stays on the 1.x line.
+mcp==1.30.0

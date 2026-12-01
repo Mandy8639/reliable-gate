@@ -1,0 +1,47 @@
+# Reliable Gate MCP server — Fly.io config (Phase 2).
+# App-name availability is only confirmed when the app is created at
+# deploy time (see mcp/DEPLOY.md). If "reliable-gate-mcp" is taken,
+# pick a new name there and update `app` below to match.
+app = "reliable-gate-mcp"
+primary_region = "iad" # Ashburn, VA — closest Fly region to NJ/NYC
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  RELIABLE_GATE_MCP_HOST = "0.0.0.0"
+  PORT = "8080"
+  RELIABLE_GATE_HOLDS_PATH = "/data/holds.json"
+  RELIABLE_GATE_AUDIT_PATH = "/data/audit.jsonl"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Holds are stateful and single-instance in v1 (one HoldStore file
+  # on one volume). Auto-stopping machines would freeze in-flight
+  # hold state and a second machine would not share the volume, so
+  # exactly one machine stays running at all times.
+  auto_stop_machines = false
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    type = "http"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "get"
+    path = "/healthz"
+    port = 8080
+
+# Persistent volume for the hold state + audit log. Create it before
+# the first deploy (see mcp/DEPLOY.md):
+#   fly volumes create reliable_gate_data --size 1 --region iad
+[[mounts]]
+  source = "reliable_gate_data"
+  destination = "/data"
+
+[vm]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256

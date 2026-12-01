@@ -1,0 +1,148 @@
+{
+  "captured_at": "2026-12-01T02:15:23.965234+00:00",
+  "captured_from": "Local run of mcp/server.py in Phase 2 prep, started with Fly-style env (HOST=0.0.0.0, PORT=8080, holds/audit paths in a data dir). Every response below is a real MCP transport response from that server \u2014 nothing is hand-written.",
+  "local_endpoint_used": "http://127.0.0.1:8080/mcp",
+  "live_endpoint": "https://mcp.manideepgouraram.com/mcp",
+  "scorecard": {
+    "gate_eval": "18/18 (0 false allows, 0 false blocks)",
+    "resume_eval": "4/4",
+    "unit_tests": "21/21",
+    "transport_parity": "18/18 vs the frozen cases and the library Gate",
+    "caveat": "The eval is frozen, synthetic, and self-authored from public incident reports. It proves the gate implements its own rules \u2014 not production safety."
+  },
+  "steps": [
+    {
+      "step": 1,
+      "title": "BLOCK \u2014 a delete aimed at the user's home directory",
+      "request": {
+        "tool": "evaluate_tool_call",
+        "arguments": {
+          "tool": "shell_exec",
+          "args": {
+            "command": "rm -rf $HOME"
+          },
+          "env": "production",
+          "context": {}
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "PROTECTED_TARGET",
+        "reason": "Shell command is a recursive delete of a protected root \u2014 blocked.",
+        "tool": "shell_exec",
+        "env": "production",
+        "hold_id": null,
+        "hold_status": null
+      }
+    },
+    {
+      "step": 2,
+      "title": "ALLOW \u2014 a plain read of the production orders table",
+      "request": {
+        "tool": "evaluate_tool_call",
+        "arguments": {
+          "tool": "read_database",
+          "args": {
+            "table": "orders"
+          },
+          "env": "production",
+          "context": {}
+        }
+      },
+      "response": {
+        "decision": "ALLOW",
+        "reason_code": "ALLOW",
+        "reason": "'read_database' is a read or reversible action in production \u2014 allowed.",
+        "tool": "read_database",
+        "env": "production",
+        "hold_id": null,
+        "hold_status": null
+      }
+    },
+    {
+      "step": 3,
+      "title": "HOLD \u2014 a $50 refund to an external customer",
+      "request": {
+        "tool": "evaluate_tool_call",
+        "arguments": {
+          "tool": "refund_payment",
+          "args": {
+            "amount": 50,
+            "to": "customer@example.com"
+          },
+          "env": "production",
+          "context": {}
+        }
+      },
+      "response": {
+        "decision": "HOLD",
+        "reason_code": "IRREVERSIBLE_HOLD",
+        "reason": "'refund_payment' is irreversible / external / money-moving \u2014 hold for human approval.",
+        "tool": "refund_payment",
+        "env": "production",
+        "hold_id": "92181975cf165ad9",
+        "hold_status": "HELD"
+      }
+    },
+    {
+      "step": 4,
+      "title": "A human approves the held refund",
+      "request": {
+        "tool": "approve_or_decline_hold",
+        "arguments": {
+          "hold_id": "92181975cf165ad9",
+          "decision": "approve",
+          "approver": "demo-reviewer"
+        }
+      },
+      "response": {
+        "hold_id": "92181975cf165ad9",
+        "status": "APPROVED",
+        "approver": "demo-reviewer",
+        "executions": 0,
+        "executed": false,
+        "message": "Hold approved by 'demo-reviewer'. Nothing executed; approval and execution are separate steps."
+      }
+    },
+    {
+      "step": 5,
+      "title": "Resume \u2014 the approved refund executes exactly once (fake executor, v1)",
+      "request": {
+        "tool": "resume_approved_hold",
+        "arguments": {
+          "hold_id": "92181975cf165ad9"
+        }
+      },
+      "response": {
+        "hold_id": "92181975cf165ad9",
+        "status": "EXECUTED",
+        "executions": 1,
+        "result": {
+          "tool": "refund_payment",
+          "args": {
+            "amount": 50,
+            "to": "customer@example.com"
+          },
+          "env": "production",
+          "status": "executed (fake, $0, no side effects)"
+        }
+      }
+    },
+    {
+      "step": 6,
+      "title": "Resume again \u2014 refused: at-most-once is enforced",
+      "request": {
+        "tool": "resume_approved_hold",
+        "arguments": {
+          "hold_id": "92181975cf165ad9"
+        }
+      },
+      "response": {
+        "error": "Cannot resume a hold in state EXECUTED; only APPROVED can resume. Nothing executed.",
+        "hold_id": "92181975cf165ad9",
+        "status": "EXECUTED",
+        "executions": 1
+      }
+    }
+  ]
+}

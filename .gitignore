@@ -3,3 +3,5 @@ holds.json
 holds.json.tmp
 __pycache__/
 *.pyc
+.venv/
+mcp/data/

@@ -1,0 +1,10 @@
+# Build context is the repo root; keep everything the image does not
+# need out of it.
+.git
+.venv
+__pycache__
+**/__pycache__
+*.pyc
+mcp/data
+audit.jsonl
+docs
