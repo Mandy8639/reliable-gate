@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliable Gate — Privacy Policy</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1a1d21; --muted:#5b6470; --card:#f5f6f8; --border:#d9dde3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121417; --fg:#e8eaed; --muted:#9aa3ad; --card:#1b1e23; --border:#33383f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background:var(--bg); color:var(--fg); line-height:1.55; }
+  main { max-width: 880px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  .sub { color: var(--muted); margin-top: 0; }
+  a { color: #2f6feb; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reliable Gate — Privacy Policy</h1>
+  <p class="sub">Effective December 1, 2026. Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code>.</p>
+
+  <h2>What this service is</h2>
+  <p>Reliable Gate is a safety-check service for AI agents. A client (for example, a Claude conversation you control) sends it a <em>proposed</em> tool call; the service replies with a verdict (allow, hold for human approval, or block) and, for held calls, manages the approve-and-resume lifecycle. In this public version, resumed actions run against a fake executor: the service never touches a real database, mailbox, filesystem, or payment system.</p>
+
+  <h2>What data the service receives</h2>
+  <p>Only what your client sends in a tool call:</p>
+  <ul>
+    <li>The proposed tool's name and the arguments of the proposed call (for example, a file path or a refund amount and recipient string you chose to evaluate).</li>
+    <li>The environment label (<code>sandbox</code> or <code>production</code>) and any context flags supplied with the call.</li>
+    <li>For approvals, the approver label you or your client supplies.</li>
+    <li>Standard connection metadata handled by the hosting provider (such as IP address and request timestamps in platform logs).</li>
+  </ul>
+  <p>The service has no user accounts, requires no sign-in, and does not ask for names, email addresses, passwords, or payment details. Do not send secrets or personal data as part of a proposed call you ask the gate to evaluate; the gate does not need them.</p>
+
+  <h2>What is stored, and why</h2>
+  <ul>
+    <li><strong>Hold records.</strong> When a call is held, the call's tool name, arguments, verdict, state, approver label, and timestamps are stored on the server's private storage volume. This is required for the service to work: a hold must survive between the evaluation, the human decision, and the resume, including across server restarts.</li>
+    <li><strong>Audit log.</strong> An append-only log records each hold transition (created, approved, declined, executed) with timestamps, for accountability and debugging.</li>
+  </ul>
+  <p>Hold records and audit entries are kept until the operator deletes them during routine maintenance. They are not used for advertising, profiling, or model training.</p>
+
+  <h2>Sharing</h2>
+  <p>Data received by the service is <strong>not sold, rented, or shared with third parties</strong> for their own purposes. The service runs on Fly.io infrastructure, whose platform logging is governed by Fly.io's own policies. No analytics or tracking services are integrated.</p>
+
+  <h2>Your choices</h2>
+  <p>Because there are no accounts, there is nothing to log into or export. If you evaluated a call that you want removed from the server's hold store or audit log, contact the operator with the hold ID and approximate time, and it will be deleted.</p>
+
+  <h2>Contact</h2>
+  <p>Operator: Manideep Gouraram. Privacy questions and deletion requests: <a href="https://github.com/Mandy8639/reliable-gate/issues">GitHub Issues</a> or <a href="mailto:manideep2ai@gmail.com">manideep2ai@gmail.com</a>.</p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, the updated version will be posted at this URL with a new effective date.</p>
+
+  <p><a href="docs.html">Documentation</a> · <a href="index.html">Demo</a></p>
+</main>
+</body>
+</html>

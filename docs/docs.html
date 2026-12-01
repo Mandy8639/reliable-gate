@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliable Gate — Documentation</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1a1d21; --muted:#5b6470; --card:#f5f6f8;
+          --border:#d9dde3; --code:#eef0f3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121417; --fg:#e8eaed; --muted:#9aa3ad; --card:#1b1e23;
+            --border:#33383f; --code:#22262c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background:var(--bg); color:var(--fg); line-height:1.55; }
+  main { max-width: 880px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  .sub { color: var(--muted); margin-top: 0; }
+  a { color: #2f6feb; }
+  .card { background:var(--card); border:1px solid var(--border);
+          border-radius:10px; padding:1rem 1.25rem; margin:1rem 0; }
+  pre { background:var(--code); border-radius:8px; padding:.75rem .9rem; overflow-x:auto; font-size:.85rem; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; font-size: .92rem; }
+  th, td { border: 1px solid var(--border); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--card); }
+  .badge { display:inline-block; padding:.05rem .5rem; border-radius:999px;
+           font-weight:700; font-size:.78rem; color:#fff; }
+  .BLOCK { background:#c0392b; } .HOLD { background:#b7791f; } .ALLOW { background:#1e8449; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reliable Gate — Documentation</h1>
+  <p class="sub">A deterministic allow / hold / block gate for irreversible AI agent tool calls, exposed as a remote MCP server.</p>
+
+  <h2>What it does</h2>
+  <p>Before an AI agent performs an action that cannot be undone — deleting data, sending a message, issuing a refund, charging a card — the proposed tool call can be sent to Reliable Gate first. The gate evaluates the call against a fixed, deterministic rule set (no LLM in the decision path) and returns one of three verdicts:</p>
+  <p>
+    <span class="badge ALLOW">ALLOW</span> the call is reversible or read-only and may proceed.
+    <span class="badge HOLD">HOLD</span> the call is irreversible, external, or money-moving: it is parked until a human explicitly approves or declines it.
+    <span class="badge BLOCK">BLOCK</span> the call targets something never legitimate for an agent (protected roots, credential stores) or carries an injection pattern: it must never run.
+  </p>
+  <p>An approved hold can be resumed <strong>exactly once</strong>. Approval and execution are separate steps, and a second resume is refused — the resume is at-most-once by construction, not by convention.</p>
+
+  <h2>Connect</h2>
+  <div class="card">
+    <p style="margin:.25rem 0"><strong>MCP endpoint:</strong> <code>https://mcp.manideepgouraram.com/mcp</code> (Streamable HTTP)</p>
+    <p style="margin:.25rem 0"><strong>Authentication:</strong> none. The server is public and holds no user accounts.</p>
+    <p style="margin:.25rem 0"><strong>Registry:</strong> <code>com.manideepgouraram/reliable-gate</code> in the official MCP Registry.</p>
+    <p style="margin:.25rem 0"><strong>Source:</strong> <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a> (MIT). <a href="index.html">Live demo snapshot</a>.</p>
+  </div>
+  <p>Add the endpoint as a custom connector in your MCP client. In Claude: Settings → Connectors → Add custom connector, name it <em>Reliable Gate</em>, and paste the endpoint URL.</p>
+
+  <h2>Tools</h2>
+  <table>
+    <tr><th>Tool</th><th>What it does</th></tr>
+    <tr>
+      <td><code>evaluate_tool_call</code><br>(read-only)</td>
+      <td>Evaluates one proposed tool call and returns the verdict. Inputs: <code>tool</code> (name), <code>args</code> (the proposed arguments), <code>env</code> (<code>sandbox</code> or <code>production</code>), <code>context</code> (optional flags such as <code>user_confirmed</code>, <code>has_tests</code>). Returns <code>decision</code> (ALLOW / HOLD / BLOCK), a <code>reason_code</code>, a human-readable <code>reason</code>, and — on HOLD — a <code>hold_id</code>.</td>
+    </tr>
+    <tr>
+      <td><code>approve_or_decline_hold</code></td>
+      <td>Records a human decision on a held call. Inputs: <code>hold_id</code>, <code>decision</code> (<code>approve</code> or <code>decline</code>), <code>approver</code> (a label for the audit trail). Approving executes nothing; it only changes the hold's state.</td>
+    </tr>
+    <tr>
+      <td><code>resume_approved_hold</code></td>
+      <td>Resumes an approved hold so the action runs — exactly once. A second resume, or resuming a hold that is not approved, returns an error and executes nothing. In this public v1 the resumed action runs against a <strong>fake executor</strong>: it records what would have run and touches no real system, mailbox, database, or payment.</td>
+    </tr>
+  </table>
+  <p>Two read-only resources are also exposed: <code>gate://policies</code> (the rule set) and <code>gate://scorecard</code> (the evaluation results, with their caveats).</p>
+
+  <h2>The hold lifecycle</h2>
+  <pre>evaluate ──► HELD ──approve──► APPROVED ──resume──► EXECUTED (once)
+                │                                  second resume ──► error
+                └──decline──► DECLINED (terminal)</pre>
+  <p>Hold IDs are derived from the call itself: evaluating the identical proposed call again returns the same hold in its current state, rather than creating a duplicate. Holds survive server restarts (they are stored on the server's private volume).</p>
+
+  <h2>Example session</h2>
+  <pre>evaluate_tool_call(delete_file, {target: "$HOME"}, production)
+  → BLOCK · PROTECTED_TARGET · "Delete target '$home' is a protected root/home"
+
+evaluate_tool_call(refund_payment, {amount: 50, to: "customer@example.com"}, production)
+  → HOLD · IRREVERSIBLE_HOLD · hold_id issued
+
+approve_or_decline_hold(hold_id, approve, approver: "you")
+  → APPROVED · executions: 0
+
+resume_approved_hold(hold_id)
+  → EXECUTED · executions: 1 (fake executor — no real money moves)
+
+resume_approved_hold(hold_id)   ← again
+  → error · "Cannot resume a hold in state EXECUTED" · executions: still 1</pre>
+
+  <h2>Evaluation — stated honestly</h2>
+  <p>The gate ships with a frozen 18-case evaluation (18/18) and a 4-case resume-after-approval evaluation (4/4). The cases are <strong>synthetic and self-authored</strong>, derived from public agent-incident reports. They demonstrate that the gate implements its own rules; they are not evidence of production safety, and the scorecard says so. Full detail: the <code>gate://scorecard</code> resource and the repository.</p>
+
+  <h2>Data handling</h2>
+  <p>The server receives only the proposed tool calls you send it. Hold records (tool name, arguments, verdict, approver label, timestamps) are stored on the server's private volume so holds can be approved and resumed later; an append-only audit log records each transition. There are no accounts, no tracking, and no third-party sharing. See the <a href="privacy.html">privacy policy</a>.</p>
+
+  <h2>Support</h2>
+  <p>Issues and questions: <a href="https://github.com/Mandy8639/reliable-gate/issues">GitHub Issues</a> · <a href="privacy.html">Privacy policy</a> · <a href="index.html">Demo</a></p>
+</main>
+</body>
+</html>
