@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reliable Gate — Terms of Service</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1a1d21; --muted:#5b6470; --card:#f5f6f8; --border:#d9dde3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#121417; --fg:#e8eaed; --muted:#9aa3ad; --card:#1b1e23; --border:#33383f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background:var(--bg); color:var(--fg); line-height:1.55; }
+  main { max-width: 880px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  .sub { color: var(--muted); margin-top: 0; }
+  a { color: #2f6feb; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reliable Gate — Terms of Service</h1>
+  <p class="sub">Effective December 1, 2026. Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code> and its directory listings.</p>
+
+  <h2>The service</h2>
+  <p>Reliable Gate evaluates proposed AI agent tool calls and returns a verdict (allow, hold for human approval, or block), and manages the approval and one-time resume of held calls. It is a decision checkpoint only. In this public version, resumed actions run against a fake executor: the service does not execute real deletions, messages, refunds, charges, or any other real-world action, and it is not a substitute for your own review of what your agents do.</p>
+
+  <h2>Acceptable use</h2>
+  <ul>
+    <li>Use the service to evaluate tool calls you are authorized to propose.</li>
+    <li>Do not send secrets, credentials, or personal data as part of a proposed call; the gate does not need them.</li>
+    <li>Do not attempt to disrupt the service, overload it, or circumvent its verdicts. A BLOCK verdict is a safety outcome, not an obstacle to route around.</li>
+    <li>Do not use the service for anything unlawful.</li>
+  </ul>
+
+  <h2>Availability and changes</h2>
+  <p>The service is provided free of charge by an individual developer. It may change, be rate-limited, or be taken offline at any time without notice. Hold records are stored so holds can be resumed later, but no persistence or uptime guarantee is made.</p>
+
+  <h2>No warranty</h2>
+  <p>The service is provided "as is" and "as available", without warranties of any kind, express or implied, including fitness for a particular purpose. A verdict from the gate — including ALLOW — is not a guarantee that an action is safe. You remain responsible for the actions your agents take.</p>
+
+  <h2>Liability</h2>
+  <p>To the maximum extent permitted by law, the operator is not liable for any damages arising from use of the service or from actions taken in reliance on its verdicts.</p>
+
+  <h2>Open source</h2>
+  <p>The gate's code is MIT-licensed at <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a>. These terms govern the hosted service, not the licensed code.</p>
+
+  <h2>Contact</h2>
+  <p>Operator: Manideep Gouraram · <a href="https://github.com/Mandy8639/reliable-gate/issues">GitHub Issues</a> · <a href="mailto:manideep2ai@gmail.com">manideep2ai@gmail.com</a> · <a href="privacy.html">Privacy policy</a> · <a href="docs.html">Documentation</a></p>
+</main>
+</body>
+</html>

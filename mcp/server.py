@@ -52,7 +52,7 @@ sys.path.insert(0, str(ROOT))
 from mcp.server.fastmcp import FastMCP  # noqa: E402
 from mcp.types import ToolAnnotations  # noqa: E402
 from starlette.requests import Request  # noqa: E402
-from starlette.responses import JSONResponse  # noqa: E402
+from starlette.responses import JSONResponse, PlainTextResponse  # noqa: E402
 
 from reliable_gate import (  # noqa: E402
     AllowlistEntry, Gate, HoldError, HoldStore, ToolCall,
@@ -139,6 +139,17 @@ mcp = FastMCP(
 async def healthz(request: Request) -> JSONResponse:
     """Plain HTTP health check for the host (Fly.io) — not an MCP tool."""
     return JSONResponse({"status": "ok", "service": "reliable-gate-mcp"})
+
+
+# Domain-verification token issued by the OpenAI plugin portal for this
+# host (Dec 1, 2026). Public by design — it proves control of the domain.
+OPENAI_APPS_CHALLENGE_TOKEN = "JqdAfYad579QA3k_iUDOfS7w2wh0bBycFCYnpca1TU4"
+
+
+@mcp.custom_route("/.well-known/openai-apps-challenge", methods=["GET"])
+async def openai_apps_challenge(request: Request) -> PlainTextResponse:
+    """OpenAI Apps domain challenge: return only the exact token, plain text."""
+    return PlainTextResponse(OPENAI_APPS_CHALLENGE_TOKEN)
 
 
 @mcp.tool(
