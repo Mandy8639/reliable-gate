@@ -59,9 +59,22 @@
   <h2>One full pass through the gate</h2>
   <p class="caveat">Real responses captured from the running server
   (<span id="captured"></span>). This page is static — it renders that
-  frozen snapshot and makes no live API calls. In v1, a resumed hold
-  executes against a fake executor only: no real database, mailbox, or
-  payment is ever touched.</p>
+  frozen snapshot and makes no live API calls. The snapshot below was
+  captured from the v0.2 server and shows a refund pass: refunds are
+  external calls this server is not connected to, so their resume is
+  a dry run — no real money moves, and the snapshot says so.</p>
+  <p><strong>New in v0.3 — the Gate Vault:</strong> the live server now
+  also operates a real, persistent store of records you create through
+  the connector (<code>create_vault_record</code> /
+  <code>list_vault_records</code> / <code>get_vault_record</code>,
+  keyed by your own <code>vault_id</code>). Deleting or sharing a
+  vault record goes through the same gate — evaluate
+  <code>delete_vault_record</code> / <code>share_vault_record</code>,
+  get a HOLD, approve, resume — and then executes <strong>for
+  real</strong>: the record is actually deleted, or a share entry is
+  actually created, exactly once. Connect to the live endpoint and
+  try it: create a record, delete it through the gate, and list your
+  vault — it is gone.</p>
   <div id="steps"></div>
 
   <p class="caveat">Reliable Gate is MIT-licensed. The eval is frozen,

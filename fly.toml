@@ -13,6 +13,7 @@ primary_region = "iad" # Ashburn, VA — closest Fly region to NJ/NYC
   PORT = "8080"
   RELIABLE_GATE_HOLDS_PATH = "/data/holds.json"
   RELIABLE_GATE_AUDIT_PATH = "/data/audit.jsonl"
+  RELIABLE_GATE_VAULT_PATH = "/data/vault.sqlite3"
 
 [http_service]
   internal_port = 8080

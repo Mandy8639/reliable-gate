@@ -3,6 +3,16 @@
 Everything in this repo is prepped and locally verified. This runbook
 is the remaining path to `https://mcp.manideepgouraram.com/mcp`.
 
+> **v0.3 note (Gate Vault):** the Vault SQLite file MUST live on the
+> existing persistent volume or vault records reset on every deploy.
+> This is already wired: `fly.toml` `[env]` and the `Dockerfile` both
+> set `RELIABLE_GATE_VAULT_PATH = /data/vault.sqlite3`, and `/data` is
+> the `reliable_gate_data` volume mount (the same volume that already
+> holds `holds.json` / `audit.jsonl`). **No new volume is needed.**
+> After deploying v0.3, verify persistence explicitly: create a vault
+> record on the live server, redeploy (or restart the machine), and
+> confirm the record is still listed.
+
 **Who does what**
 
 - 👤 **Mani only** — anything involving his Fly.io account, payment

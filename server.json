@@ -3,13 +3,15 @@
   "name": "com.manideepgouraram/reliable-gate",
   "title": "Reliable Gate",
   "description": "Deterministic gate for irreversible AI agent tool calls: allow, hold for approval, or block.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "websiteUrl": "https://mandy8639.github.io/reliable-gate/",
   "icons": [
     {
       "src": "https://mandy8639.github.io/reliable-gate/icon.png",
       "mimeType": "image/png",
-      "sizes": ["1024x1024"]
+      "sizes": [
+        "1024x1024"
+      ]
     }
   ],
   "repository": {

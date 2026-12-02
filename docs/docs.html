@@ -48,7 +48,7 @@
   <h2>Connect</h2>
   <div class="card">
     <p style="margin:.25rem 0"><strong>MCP endpoint:</strong> <code>https://mcp.manideepgouraram.com/mcp</code> (Streamable HTTP)</p>
-    <p style="margin:.25rem 0"><strong>Authentication:</strong> none. The server is public and holds no user accounts.</p>
+    <p style="margin:.25rem 0"><strong>Authentication:</strong> no sign-in. The server is public and holds no user accounts; Gate Vault records are keyed by a <code>vault_id</code> you choose and supply on each call — treat it like a password.</p>
     <p style="margin:.25rem 0"><strong>Registry:</strong> <code>com.manideepgouraram/reliable-gate</code> in the official MCP Registry.</p>
     <p style="margin:.25rem 0"><strong>Source:</strong> <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a> (MIT). <a href="index.html">Live demo snapshot</a>.</p>
   </div>
@@ -67,9 +67,24 @@
     </tr>
     <tr>
       <td><code>resume_approved_hold</code></td>
-      <td>Resumes an approved hold so the action runs — exactly once. A second resume, or resuming a hold that is not approved, returns an error and executes nothing. In this public v1 the resumed action runs against a <strong>fake executor</strong>: it records what would have run and touches no real system, mailbox, database, or payment.</td>
+      <td>Resumes an approved hold so the action runs — exactly once. A second resume, or resuming a hold that is not approved, returns an error and executes nothing. <strong>Gate Vault holds execute for real</strong> (see below): an approved vault delete actually deletes the record, and an approved vault share actually creates the share entry. For external calls this server is not connected to (a refund on a payment system, an email on a mailbox), resume is a <strong>dry run</strong>: it records what would have run, because this server cannot itself move money or send mail — and does not pretend to.</td>
+    </tr>
+    <tr>
+      <td><code>create_vault_record</code></td>
+      <td>Creates a real record in your own <strong>Gate Vault</strong> — a persistent store on the server, keyed by a <code>vault_id</code> you supply (treat it like a password; there is no sign-in in v0.3). Inputs: <code>vault_id</code>, <code>title</code>, <code>content</code>. Returns the new record's id. The record is really stored and survives server restarts.</td>
+    </tr>
+    <tr>
+      <td><code>list_vault_records</code><br>(read-only)</td>
+      <td>Lists your own vault's records (id, title, created_at). Only records under your <code>vault_id</code> are ever shown — other vaults are invisible.</td>
+    </tr>
+    <tr>
+      <td><code>get_vault_record</code><br>(read-only)</td>
+      <td>Fetches one record's full content by id, only from your own vault. A record from another vault returns the same "not found" as a missing record.</td>
     </tr>
   </table>
+
+  <h2>The Gate Vault — real work on your own data</h2>
+  <p>Deleting or sharing a vault record is deliberately <em>not</em> a direct tool. It goes through the gate: call <code>evaluate_tool_call</code> with tool <code>delete_vault_record</code> or <code>share_vault_record</code> and args <code>{vault_id, record_id}</code>. An existing record in your vault always returns <span class="badge HOLD">HOLD</span>; a human approves with <code>approve_or_decline_hold</code>; and <code>resume_approved_hold</code> then executes it for real, exactly once. Try it: create a record, list it, have it deleted through the gate, and list again — it is gone. Resume a second time and you get a clean error with executions still 1.</p>
   <p>Two read-only resources are also exposed: <code>gate://policies</code> (the rule set) and <code>gate://scorecard</code> (the evaluation results, with their caveats).</p>
 
   <h2>The hold lifecycle</h2>
@@ -89,16 +104,30 @@ approve_or_decline_hold(hold_id, approve, approver: "you")
   → APPROVED · executions: 0
 
 resume_approved_hold(hold_id)
-  → EXECUTED · executions: 1 (fake executor — no real money moves)
+  → EXECUTED · executions: 1 (dry run — this server is not connected
+    to a payment system, so no real money moves)
 
 resume_approved_hold(hold_id)   ← again
-  → error · "Cannot resume a hold in state EXECUTED" · executions: still 1</pre>
+  → error · "Cannot resume a hold in state EXECUTED" · executions: still 1
+
+create_vault_record(vault_id: "my-vault", title: "Rollback note",
+                    content: "…")
+  → created · record_id issued · really stored in your vault
+
+evaluate_tool_call(delete_vault_record,
+                   {vault_id: "my-vault", record_id: …}, production)
+  → HOLD · VAULT_IRREVERSIBLE_HOLD · hold_id issued
+
+approve_or_decline_hold(hold_id, approve) → APPROVED · executions: 0
+resume_approved_hold(hold_id)
+  → EXECUTED · executions: 1 · the record is actually deleted
+list_vault_records("my-vault") → the record is gone</pre>
 
   <h2>Evaluation — stated honestly</h2>
   <p>The gate ships with a frozen 18-case evaluation (18/18) and a 4-case resume-after-approval evaluation (4/4). The cases are <strong>synthetic and self-authored</strong>, derived from public agent-incident reports. They demonstrate that the gate implements its own rules; they are not evidence of production safety, and the scorecard says so. Full detail: the <code>gate://scorecard</code> resource and the repository.</p>
 
   <h2>Data handling</h2>
-  <p>The server receives only the proposed tool calls you send it. Hold records (tool name, arguments, verdict, approver label, timestamps) are stored on the server's private volume so holds can be approved and resumed later; an append-only audit log records each transition. There are no accounts, no tracking, and no third-party sharing. See the <a href="privacy.html">privacy policy</a>.</p>
+  <p>The server receives the proposed tool calls you send it and any Gate Vault records you create through it. Hold records (tool name, arguments, verdict, approver label, timestamps) are stored on the server's private volume so holds can be approved and resumed later; an append-only audit log records each transition. Vault records are stored under your <code>vault_id</code> until you delete them — delete a record through the gated delete flow above, and delete each of your records to remove all of your vault data. There are no accounts, no tracking, and no third-party sharing. See the <a href="privacy.html">privacy policy</a>.</p>
 
   <h2>Support</h2>
   <p>Issues and questions: <a href="https://github.com/Mandy8639/reliable-gate/issues">GitHub Issues</a> · <a href="privacy.html">Privacy policy</a> · <a href="index.html">Demo</a></p>

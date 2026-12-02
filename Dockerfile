@@ -10,7 +10,8 @@ ENV PYTHONUNBUFFERED=1 \
     RELIABLE_GATE_MCP_HOST=0.0.0.0 \
     RELIABLE_GATE_MCP_PORT=8080 \
     RELIABLE_GATE_HOLDS_PATH=/data/holds.json \
-    RELIABLE_GATE_AUDIT_PATH=/data/audit.jsonl
+    RELIABLE_GATE_AUDIT_PATH=/data/audit.jsonl \
+    RELIABLE_GATE_VAULT_PATH=/data/vault.sqlite3
 
 WORKDIR /app
 
