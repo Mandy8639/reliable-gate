@@ -161,6 +161,18 @@ HOLD into an ALLOW. It can **never** override a BLOCK rule.
     — is this prototype's claim. If a maintainer shows otherwise, the
     scope narrows to the part that is genuinely different.
 
+## Architecture, decisions, performance
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — components, the
+  ALLOW / HOLD / BLOCK flow diagram, and where state lives.
+- [`adr/`](adr/) — decision records: deterministic rules over an LLM
+  judge (0001), at-most-once resume (0002), single-instance state
+  (0003), vault_id-as-bearer-secret and its limits (0004).
+- [`BENCHMARK.md`](BENCHMARK.md) — library micro-benchmark
+  (`evals/benchmark_gate.py`): a decision costs single-digit
+  microseconds in-process; the file-backed hold lifecycle ~0.3–0.4 ms.
+  Local numbers only, not production latency.
+
 ## Status
 
 Published 28 Nov 2026 as `reliable-gate` (MIT licence). Eval cases keep their incident attributions, with links, in `evals/cases.json`.

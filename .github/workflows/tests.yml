@@ -1,0 +1,41 @@
+name: Tests
+
+# Runs the full verification suite on every push to main and every
+# pull request. This workflow never deploys: Fly.io deploys stay
+# manual via fly-deploy.yml (workflow_dispatch only), so a green or
+# red run here changes nothing on the live server.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The reliable_gate core is stdlib-only; only the MCP server
+      # layer (and its parity suite) needs these pinned dependencies.
+      - name: Install MCP server dependencies
+        run: pip install -r mcp/requirements.txt
+
+      - name: Unit tests (gate + resume)
+        run: python -m unittest discover -s tests -v
+
+      - name: Frozen gate eval (18 cases, hash-guarded)
+        run: python -m evals.run_eval
+
+      - name: Frozen resume eval (4 scenarios, hash-guarded)
+        run: python -m evals.run_resume_eval
+
+      - name: Vault tests
+        run: python -m unittest mcp.test_vault -v
+
+      - name: MCP transport parity (library vs live server)
+        run: python mcp/test_parity.py
