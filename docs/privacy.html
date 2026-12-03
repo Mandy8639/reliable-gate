@@ -23,7 +23,7 @@
 <body>
 <main>
   <h1>Reliable Gate — Privacy Policy</h1>
-  <p class="sub">Effective December 2, 2026 (v0.3.0). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code>.</p>
+  <p class="sub">Effective December 3, 2026 (v0.3.1). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code>.</p>
 
   <h2>What this service is</h2>
   <p>Reliable Gate is a safety-check service for AI agents. A client (for example, a Claude conversation you control) sends it a <em>proposed</em> tool call; the service replies with a verdict (allow, hold for human approval, or block) and, for held calls, manages the approve-and-resume lifecycle. The service also operates the <strong>Gate Vault</strong>: a real store of records you create through the connector itself. Resumed holds on vault records execute for real against that store — an approved delete actually deletes your record, and an approved share actually creates a share entry. Resumed holds for <em>external</em> calls (for example a refund on a payment system this service is not connected to) run as a dry run only: the service does not touch your mailbox, filesystem, or payment systems, and does not claim to.</p>
@@ -43,7 +43,7 @@
   <ul>
     <li><strong>Vault records.</strong> Records you create with <code>create_vault_record</code> — the title and content you supply, the record id, its creation time, and your <code>vault_id</code> — are stored server-side in the service's database, on its private storage volume. They are stored until you delete them (see "Your choices"). Share entries you create through an approved share hold (a share token, the record id, and its creation time) are stored the same way and are removed when the record is deleted.</li>
     <li><strong>Hold records.</strong> When a call is held, the call's tool name, arguments, verdict, state, approver label, and timestamps are stored on the server's private storage volume. This is required for the service to work: a hold must survive between the evaluation, the human decision, and the resume, including across server restarts.</li>
-    <li><strong>Audit log.</strong> An append-only log records each hold transition (created, approved, declined, executed) with timestamps, for accountability and debugging.</li>
+    <li><strong>Audit log.</strong> An append-only log records <em>every</em> evaluation — the proposed call's tool name, arguments, environment, context, verdict, and timestamp, including calls that are allowed or blocked and never held — and each hold transition (created, approved, declined, executed) with timestamps, for accountability and debugging.</li>
   </ul>
   <p>Hold records and audit entries are kept until the operator deletes them during routine maintenance. Stored data is not used for advertising, profiling, or model training.</p>
 

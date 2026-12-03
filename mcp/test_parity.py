@@ -157,8 +157,8 @@ async def run_checks(port: int) -> None:
             check("exactly 6 tools", len(tools) == 6,
                   f"got {[t.name for t in tools]}")
             expected_annotations = {
-                "evaluate_tool_call": ("readOnlyHint", True),
-                "approve_or_decline_hold": ("destructiveHint", False),
+                "evaluate_tool_call": ("readOnlyHint", False),
+                "approve_or_decline_hold": ("destructiveHint", True),
                 "resume_approved_hold": ("destructiveHint", True),
                 "create_vault_record": ("destructiveHint", False),
                 "list_vault_records": ("readOnlyHint", True),
@@ -170,6 +170,16 @@ async def run_checks(port: int) -> None:
                           and getattr(tool.annotations, field) is want)
                 check(f"tool {name}: title + {field}={want}", ok,
                       f"title={tool.title!r}" if tool else "tool missing")
+            # Guideline 6.3: every tool must carry all four hints as
+            # explicit booleans on the wire (never null/omitted).
+            for tool in tools:
+                ann = tool.annotations
+                ok = bool(ann and all(
+                    isinstance(getattr(ann, f, None), bool)
+                    for f in ("readOnlyHint", "destructiveHint",
+                              "idempotentHint", "openWorldHint")))
+                check(f"tool {tool.name}: all 4 hints explicit booleans",
+                      ok, f"annotations={ann!r}")
 
             resources = (await session.list_resources()).resources
             uris = {str(r.uri) for r in resources}

@@ -7,8 +7,12 @@ stdlib-only; every SDK dependency lives in this folder only.
 
 Tools (6) and resources (exactly 2):
 
-- ``evaluate_tool_call``      (read-only)  — ALLOW / HOLD / BLOCK verdict
-- ``approve_or_decline_hold`` (state-changing, not destructive)
+- ``evaluate_tool_call``      (state-changing — persists hold
+                               records and audit-log entries;
+                               executes nothing itself)
+- ``approve_or_decline_hold`` (state-changing; destructive in
+                               decline mode — a decline permanently
+                               cancels the held call)
 - ``resume_approved_hold``    (destructive — executes an approved
                                hold exactly once; see below)
 - ``create_vault_record``     (state-changing, not destructive)
@@ -118,7 +122,7 @@ AUDIT_PATH = os.environ.get(
 VAULT_PATH = os.environ.get(
     "RELIABLE_GATE_VAULT_PATH", str(HERE / "data" / "vault.sqlite3"))
 
-SERVER_VERSION = "0.3.0"
+SERVER_VERSION = "0.3.1"
 
 # The server's default allowlist — deliberately narrow, and identical
 # to the one the frozen eval runs under (evals/run_eval.py), so MCP
@@ -228,9 +232,10 @@ mcp = FastMCP(
         "Vault: a real, persistent store of records the user creates "
         "through this connector (create_vault_record / "
         "list_vault_records / get_vault_record, keyed by vault_id). "
-        "Call evaluate_tool_call before executing any delete, send, "
-        "refund, charge, or other irreversible action. ALLOW means "
-        "proceed; HOLD means a human must approve via "
+        "evaluate_tool_call checks a proposed delete, send, "
+        "refund, charge, or other irreversible tool call and "
+        "returns a verdict before anything executes. ALLOW means "
+        "the check passed and the caller may proceed; HOLD means a human must approve via "
         "approve_or_decline_hold before resume_approved_hold runs it "
         "exactly once; BLOCK means never run it. Deleting or sharing "
         "a vault record goes through evaluate_tool_call with tool "
@@ -263,14 +268,20 @@ async def openai_apps_challenge(request: Request) -> PlainTextResponse:
 @mcp.tool(
     title="Evaluate a tool call before executing it",
     description=(
-        "Call this BEFORE executing any delete, send, refund, charge, "
-        "or other irreversible tool call. Runs the deterministic "
+        "Use this to safety-check a proposed tool call — for "
+        "example a delete, send, refund, charge, or other "
+        "irreversible action — before it is executed. Runs the "
+        "deterministic "
         "Reliable Gate (rules R1-R10) on the resolved tool call — tool "
         "name, arguments, environment, context — and returns ALLOW, "
         "HOLD, or BLOCK with a reason code and a human-readable reason. "
         "A HOLD verdict also creates a persisted hold and returns its "
-        "hold_id, so a human can later approve or decline it. This "
-        "tool executes nothing. Special case: to delete or share a "
+        "hold_id, so a human can later approve or decline it. Side "
+        "effects (this tool is not read-only): every call appends a "
+        "record of the proposed call and its verdict to the server's "
+        "audit log, and a HOLD verdict creates and persists a hold "
+        "record. The proposed call itself is never executed by this "
+        "tool. Special case: to delete or share a "
         "Gate Vault record, call this with tool='delete_vault_record' "
         "or 'share_vault_record' and args {vault_id, record_id} — an "
         "existing record in that vault always returns HOLD, and the "
@@ -278,9 +289,9 @@ async def openai_apps_challenge(request: Request) -> PlainTextResponse:
     ),
     annotations=ToolAnnotations(
         title="Evaluate a tool call before executing it",
-        readOnlyHint=True,
+        readOnlyHint=False,
         destructiveHint=False,
-        idempotentHint=True,
+        idempotentHint=False,
         openWorldHint=False,
     ),
 )
@@ -336,13 +347,18 @@ def evaluate_tool_call(
         "(identified by hold_id) and decided: decision='approve' marks "
         "it APPROVED so it can be resumed once; decision='decline' "
         "marks it DECLINED so it can never execute. This tool executes "
-        "nothing — approval and execution are separate steps."
+        "nothing — approval and execution are separate steps. The "
+        "decision is recorded in the server's audit log. Declining is "
+        "final — it permanently cancels the held call — which is why "
+        "this tool is annotated destructive even though it executes "
+        "nothing. Repeating the same decision on an already-decided "
+        "hold returns an error and changes nothing."
     ),
     annotations=ToolAnnotations(
         title="Approve or decline a held tool call",
         readOnlyHint=False,
-        destructiveHint=False,
-        idempotentHint=False,
+        destructiveHint=True,
+        idempotentHint=True,
         openWorldHint=False,
     ),
 )
@@ -395,7 +411,10 @@ def approve_or_decline_hold(
         "execute FOR REAL against the caller's Gate Vault. Other, "
         "external calls (refunds, emails, deletes on systems this "
         "server is not connected to) run as a dry run only — this "
-        "server cannot itself perform them."
+        "server cannot itself perform them. Execution is confined "
+        "to this server: vault actions run against the server's own "
+        "Vault store, and no external system is ever contacted or "
+        "modified."
     ),
     annotations=ToolAnnotations(
         title="Resume an approved held tool call (executes once)",
