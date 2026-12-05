@@ -80,8 +80,9 @@
   <h2>Trading Scenario Pack — the same gate in front of a trading MCP</h2>
   <p class="caveat">A mock trading MCP surface (quotes, positions,
   account; place / cancel / modify order) gated by the same engine:
-  OAuth scopes per tool, notional-banded approvals ($250K hold /
-  $1M block, reusing the pre-trade-gate band discipline),
+  OAuth scopes per tool, notional-banded approvals (up to $250K
+  auto-allow, above $250K up to $1M held for human approval, above
+  $1M blocked, reusing the pre-trade-gate band discipline),
   idempotency-key duplicate detection — including the
   duplicate-with-a-new-key trick — a rule-level anomaly pack
   (fat-finger, burst, off-hours, stale quote, self-cross, kill

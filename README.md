@@ -79,7 +79,8 @@ The same gate, in front of a **mock trading MCP surface** —
 - **Notional-banded approvals**, reusing
   [pre-trade-gate](https://github.com/Mandy8639/pre-trade-gate)'s band
   discipline (read from that repo; it is Rust and is not imported):
-  orders above **$250K hold** for a human, above **$1M block**;
+  orders up to **$250K** auto-allow, above **$250K** up to **$1M**
+  hold for a human, above **$1M** block;
   fat-finger price bands at **1000 / 2500 bps**; a stale reference
   price holds new risk. Cancels are risk-reducing and are never
   blocked by risk-increasing rules — the exit door stays open,
