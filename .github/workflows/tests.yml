@@ -34,6 +34,9 @@ jobs:
       - name: Frozen resume eval (4 scenarios, hash-guarded)
         run: python -m evals.run_resume_eval
 
+      - name: Frozen trading eval (54 cases, hash-guarded)
+        run: python -m evals.run_trading_eval
+
       # Run as a script, as its header documents: `python -m unittest
       # mcp.test_vault` resolves `mcp` to the installed MCP SDK
       # package, not this repo's mcp/ folder.
