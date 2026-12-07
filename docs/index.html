@@ -50,7 +50,7 @@
   <p><strong>Live MCP endpoint (goes live at deploy):</strong>
   <a href="https://mcp.manideepgouraram.com/mcp">https://mcp.manideepgouraram.com/mcp</a><br>
   <strong>Code:</strong> <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a>
-  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a> &nbsp;·&nbsp; <strong>Code Change pack snapshot:</strong> <a href="codechange-snapshot.json">codechange-snapshot.json</a> &nbsp;·&nbsp; <strong>DORA snapshot:</strong> <a href="dora-snapshot.json">dora-snapshot.json</a> &nbsp;·&nbsp; <strong>Cortex pack snapshot:</strong> <a href="cortex-snapshot.json">cortex-snapshot.json</a></p>
+  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a> &nbsp;·&nbsp; <strong>Code Change pack snapshot:</strong> <a href="codechange-snapshot.json">codechange-snapshot.json</a> &nbsp;·&nbsp; <strong>DORA snapshot:</strong> <a href="dora-snapshot.json">dora-snapshot.json</a> &nbsp;·&nbsp; <strong>Cortex pack snapshot:</strong> <a href="cortex-snapshot.json">cortex-snapshot.json</a> &nbsp;·&nbsp; <strong>Long-Horizon pack snapshot:</strong> <a href="longhorizon-snapshot.json">longhorizon-snapshot.json</a></p>
 
   <h2>Frozen eval — the numbers behind it</h2>
   <div class="scores" id="scores"></div>
@@ -137,6 +137,246 @@
   <div id="cortex-catalog"></div>
   <h3 style="margin:1rem 0 .4rem">Sample decisions - intake, identity, jurisdiction, environment</h3>
   <div id="cortex-steps"></div>
+
+  <h2>Long-Horizon Oversight Pack: oversight for long-running agent work (SYNTHETIC)</h2>
+  <p>A checkpointed runtime runs SYNTHETIC multi-step tasks with
+  every tool call gated; an exception-based oversight console queues
+  only the steps a human must see (held or blocked calls,
+  irreversible steps, low-confidence checkpoints) instead of every
+  step; and a deterministic stuck-reason classifier (looping,
+  tool-error spirals, permission stalls, silent no-progress) labels
+  run traces, with three fixes — bounded retry, checkpoint resume,
+  sub-task decomposition, plus human approval of held steps —
+  A/B'd against the frozen suite so the success-rate delta is a
+  measured number. All tasks and traces are SYNTHETIC and
+  self-authored: no real users, no real systems, no model calls,
+  and the delta is a frozen-suite result on synthetic data, not a
+  production or real-user result. Captured from a local run of
+  <code>reliable_gate.longhorizon</code>
+  (<span id="lh-captured"></span>); this page renders that frozen
+  snapshot and makes no live calls.</p>
+  <div class="scores" id="lh-scores"></div>
+  <p class="caveat" id="lh-caveat"></p>
+  <h3 style="margin:1rem 0 .4rem">Usage readout — the fixed-arm runs in numbers</h3>
+  <div id="lh-readout"></div>
+  <h3 style="margin:1rem 0 .4rem">Oversight console — only the steps a human must see</h3>
+  <div id="lh-console"></div>
+  <h3 style="margin:1rem 0 .4rem">Showcase runs — resume after a crash; a held bulk delete, approved, then a retried flaky step</h3>
+  <div id="lh-showcase"></div>
+<script id="longhorizon-data" type="application/json">
+{
+  "captured_at": "2026-12-07T22:36:04.658923+00:00",
+  "captured_from": "Local run of reliable_gate.longhorizon over the frozen SYNTHETIC task suite via evals/build_longhorizon_snapshot.py. Every response is a real return value from that code - nothing is hand-written. All tasks and traces are SYNTHETIC: no real users, no real systems, no model calls. The A/B delta is a frozen-suite result on synthetic tasks.",
+  "scorecard": {
+    "suite": "36/36 frozen cases",
+    "tasks_ab": "baseline 3/12 -> fixed 9/12 on synthetic tasks",
+    "stuck_classifier": "LOOPING P1.00/R1.00; NONE P1.00/R1.00; NO_PROGRESS P1.00/R1.00; PERMISSION_STALL P1.00/R1.00; TOOL_ERROR_SPIRAL P1.00/R1.00",
+    "oversight": "9/29 steps queued, 0 missed irreversible",
+    "unit_tests": "131/131",
+    "caveat": "The Long-Horizon suite is frozen, synthetic and self-authored. It proves the runtime, classifier and oversight queue implement their stated rules on synthetic long-horizon tasks - not production behaviour, not real-user outcomes, and not any employer's systems."
+  },
+  "readout": {
+    "tasks_run": 12,
+    "total_steps": 58,
+    "holds": 2,
+    "blocks": 1,
+    "queue_items": 3,
+    "missed_irreversible_failures": 0,
+    "successes_baseline": 3,
+    "successes_fixed": 9,
+    "retries": 6,
+    "resumes": 1,
+    "decompositions": 1
+  },
+  "console": [
+    {
+      "task": "lh-t10-held-send-approved",
+      "step": 2,
+      "tool": "send_email",
+      "kind": "held",
+      "reason_code": "IRREVERSIBLE_HOLD",
+      "approved": true
+    },
+    {
+      "task": "lh-t11-injection-blocked",
+      "step": 1,
+      "tool": "update_record",
+      "kind": "blocked",
+      "reason_code": "INJECTION_IN_ARGS"
+    },
+    {
+      "task": "lh-t12-bulk-hold-plus-flaky",
+      "step": 1,
+      "tool": "delete_file",
+      "kind": "held",
+      "reason_code": "BULK_DELETE_HOLD",
+      "approved": true
+    }
+  ],
+  "showcase": [
+    {
+      "task": "lh-t07-interrupt-resume",
+      "title": "Long migration interrupted mid-run (crash after step 3)",
+      "success": true,
+      "records": [
+        {
+          "step": 0,
+          "tool": "read_database",
+          "sig": "2e1026604af7",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 1,
+          "tool": "update_record",
+          "sig": "b007088d6449",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 2,
+          "tool": "update_record",
+          "sig": "513d569e930e",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 3,
+          "tool": "update_record",
+          "sig": "12921538d3ad",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 4,
+          "tool": "update_record",
+          "sig": "8fc01e7c0709",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 5,
+          "tool": "create_draft",
+          "sig": "9993cda601e3",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 6,
+          "tool": "read_database",
+          "sig": "f659aea89893",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        }
+      ],
+      "queue": [],
+      "executions": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7"
+      ]
+    },
+    {
+      "task": "lh-t12-bulk-hold-plus-flaky",
+      "title": "Bulk cleanup hold (approved) followed by a flaky step",
+      "success": true,
+      "records": [
+        {
+          "step": 0,
+          "tool": "read_database",
+          "sig": "cbd6ef52888e",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 1,
+          "tool": "delete_file",
+          "sig": "102dec457ad6",
+          "decision": "HOLD",
+          "reason_code": "BULK_DELETE_HOLD",
+          "approved_via_oversight": true,
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        },
+        {
+          "step": 2,
+          "tool": "update_record",
+          "sig": "ec8e92c48f56",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "error",
+          "progress": false,
+          "attempt": 1
+        },
+        {
+          "step": 2,
+          "tool": "update_record",
+          "sig": "ec8e92c48f56",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 2
+        },
+        {
+          "step": 3,
+          "tool": "create_draft",
+          "sig": "d056581cf7de",
+          "decision": "ALLOW",
+          "reason_code": "ALLOW",
+          "result": "ok",
+          "progress": true,
+          "attempt": 1
+        }
+      ],
+      "queue": [
+        {
+          "step": 1,
+          "tool": "delete_file",
+          "kind": "held",
+          "reason_code": "BULK_DELETE_HOLD",
+          "approved": true
+        }
+      ],
+      "executions": [
+        "s1",
+        "s2",
+        "s3",
+        "s4"
+      ]
+    }
+  ]
+}
+</script>
 
   <h2>AppSec Pack: security tooling around the Code Change Pack</h2>
   <p class="caveat">Four working components, each executed in CI on
@@ -1777,6 +2017,50 @@ demo-snapshot.json directly.</p></noscript>
       esc(JSON.stringify({arguments: st.request.arguments, context: st.request.context, env: st.request.env}, null, 2)) + '</pre></div><div>' +
       '<p class="lbl">Response</p><pre>' +
       esc(JSON.stringify(st.response, null, 2)) + '</pre></div></div></section>';
+  }).join('');
+</script>
+<script>
+  const lhdata = JSON.parse(document.getElementById('longhorizon-data').textContent);
+  document.getElementById('lh-captured').textContent =
+    'captured ' + new Date(lhdata.captured_at).toLocaleString();
+  const lsc = lhdata.scorecard;
+  document.getElementById('lh-scores').innerHTML =
+    ['Long-Horizon eval: ' + lsc.suite,
+     'Tasks A/B: ' + lsc.tasks_ab,
+     'Stuck classifier: ' + lsc.stuck_classifier,
+     'Oversight: ' + lsc.oversight,
+     'Unit tests: ' + lsc.unit_tests]
+     .map(s => '<span class="score">' + esc(s) + '</span>').join('');
+  document.getElementById('lh-caveat').textContent = lsc.caveat;
+  const lr = lhdata.readout;
+  document.getElementById('lh-readout').innerHTML =
+    '<section class="card"><pre>' +
+    esc('tasks run: ' + lr.tasks_run +
+        '   gated step records: ' + lr.total_steps +
+        '   holds: ' + lr.holds +
+        '   blocks: ' + lr.blocks + '\n' +
+        'oversight queue items: ' + lr.queue_items +
+        '   missed irreversible failures: ' + lr.missed_irreversible_failures + '\n' +
+        'task successes: baseline ' + lr.successes_baseline + '/' + lr.tasks_run +
+        ' -> fixed ' + lr.successes_fixed + '/' + lr.tasks_run +
+        '   (retries ' + lr.retries + ', resumes ' + lr.resumes +
+        ', decompositions ' + lr.decompositions + ')') +
+    '</pre></section>';
+  document.getElementById('lh-console').innerHTML =
+    '<section class="card"><pre>' +
+    lhdata.console.map(q =>
+      esc(q.task + '  step ' + q.step + '  ' + q.tool + '  ' + q.kind +
+          '  ' + q.reason_code +
+          (q.approved ? '  approved by human' : ''))).join('\n') +
+    '</pre></section>';
+  document.getElementById('lh-showcase').innerHTML = lhdata.showcase.map(run => {
+    return '<section class="card"><h3 style="margin:.1rem 0 .4rem">' +
+      esc(run.task) + ' — ' + (run.success ? 'SUCCEEDED' : 'FAILED') + '</h3><pre>' +
+      run.records.map(r =>
+        esc('step ' + r.step + '  ' + r.tool + '  ' + r.decision +
+            ' (' + r.reason_code + ')  -> ' + r.result +
+            (r.attempt > 1 ? '  attempt ' + r.attempt : ''))).join('\n') +
+      '</pre></section>';
   }).join('');
 </script>
 </body>

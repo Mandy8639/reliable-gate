@@ -43,6 +43,13 @@ jobs:
       - name: Frozen Cortex eval (25 cases, hash-guarded)
         run: python -m evals.run_cortex_eval
 
+      # Long-Horizon Oversight Pack: SYNTHETIC multi-step tasks
+      # A/B'd baseline vs fixed, stuck classifier, oversight
+      # queue, multi-step trajectories. The unit suite also
+      # smoke-checks the committed demo snapshot's consistency.
+      - name: Frozen Long-Horizon eval (36 cases, hash-guarded)
+        run: python -m evals.run_longhorizon_eval
+
       # Cortex Tools Pack: the Cedar-style surface is a documented
       # DSL subset evaluated by this repo's own parser (not the
       # real Cedar engine); the parity runner asserts it agrees
