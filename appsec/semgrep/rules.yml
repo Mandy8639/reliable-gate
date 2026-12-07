@@ -1,0 +1,76 @@
+# AppSec Pack Semgrep ruleset: risks that show up in AI-written
+# code changes. Every rule is exercised by the fixture assertions in
+# run_semgrep_checks.py: the clean fixtures must produce zero
+# findings and every rule below must fire on the seeded-bad
+# fixtures. All credential values in the fixtures are fake examples.
+rules:
+  - id: hardcoded-secret-material
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Secret material is hardcoded in source. Read credentials from
+      the environment or a vault at runtime instead of committing
+      them.
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern: $NAME = $VALUE
+              - metavariable-regex:
+                  metavariable: $VALUE
+                  regex: >-
+                    .*(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH
+                    )?PRIVATE KEY-----|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}).*
+          - patterns:
+              - pattern: $NAME = $VALUE
+              - metavariable-regex:
+                  metavariable: $NAME
+                  regex: (?i).*(password|passwd|api_key|apikey|secret|access_token).*
+              - metavariable-regex:
+                  metavariable: $VALUE
+                  regex: ^["'][^"']{8,}["']$
+
+  - id: unsafe-deserialization-pickle
+    languages: [python]
+    severity: ERROR
+    message: >-
+      pickle deserialization of untrusted data executes arbitrary
+      code during unpickling. Use a data-only format such as JSON.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+
+  - id: unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      yaml.load without SafeLoader can construct arbitrary Python
+      objects. Use yaml.safe_load or Loader=yaml.SafeLoader.
+    pattern-either:
+      - pattern: yaml.load($DATA)
+      - pattern: yaml.load($DATA, Loader=yaml.Loader)
+      - pattern: yaml.load($DATA, Loader=Loader)
+
+  - id: tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is disabled (verify=False), so
+      the connection accepts any certificate. Keep verification on.
+    pattern-either:
+      - pattern: requests.get(..., verify=False, ...)
+      - pattern: requests.post(..., verify=False, ...)
+      - pattern: requests.put(..., verify=False, ...)
+      - pattern: requests.patch(..., verify=False, ...)
+      - pattern: requests.delete(..., verify=False, ...)
+      - pattern: requests.head(..., verify=False, ...)
+      - pattern: requests.request(..., verify=False, ...)
+
+  - id: eval-exec-on-input
+    languages: [python]
+    severity: ERROR
+    message: >-
+      eval or exec on program input executes arbitrary code. Parse
+      the input with a data-only parser instead.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)

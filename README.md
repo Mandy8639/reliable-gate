@@ -302,6 +302,45 @@ codebase is safe.
 
 Published 28 Nov 2026 as `reliable-gate` (MIT licence). Eval cases keep their incident attributions, with links, in `evals/cases.json`.
 
+## AppSec Pack
+
+Security tooling around the Code Change Pack, in
+[`appsec/`](appsec/). Every component executes in CI on every
+push to main; evidence and run ids are recorded in
+[`APPSEC_SCORECARD.md`](APPSEC_SCORECARD.md).
+
+- **Semgrep** (`appsec/semgrep/`): rules for AI-written-change
+  risks (hardcoded secret material, `pickle` and unsafe `yaml`
+  deserialization, `verify=False`, `eval`/`exec` on input). The
+  CI step runs the pinned Semgrep and asserts the clean fixtures
+  produce zero findings and every rule fires on the seeded-bad
+  fixtures.
+- **CodeQL** (`.github/workflows/codeql.yml`): CodeQL analysis
+  of the Python codebase on push, pull request, and a weekly
+  schedule.
+- **Rego / OPA parity** (`appsec/rego/`): the Code Change
+  Pack's decision policies re-implemented in Rego. The frozen
+  parity suite (`evals/rego_parity_cases.json`, hash-locked)
+  runs each of its 49 cases through the Python gate and
+  `opa eval` and asserts the decision and reason code agree
+  with the frozen expectation. The six stateful scenario cases
+  are out of scope for a stateless policy; see
+  `appsec/rego/README.md` for the scope and the input mapping.
+- **Terraform** (`appsec/terraform/`): a small module modelling
+  the demo site's hosting on AWS (private S3 artefact bucket,
+  versioning, encryption, TLS-only bucket policy). CI runs
+  `init -backend=false`, `validate`, and `fmt -check`. Never
+  applied.
+- **DORA snapshot** (`evals/build_dora_snapshot.py`): the four
+  DORA metrics computed from this repo's own git history and
+  GitHub Actions run history, baked into
+  `docs/dora-snapshot.json` and rendered on the demo page with
+  their definitions next to the numbers.
+
+Honest limits: a project-level tooling exercise on a mock
+surface. It proves the tooling runs and the two policy
+encodings agree, not that any production system is secure.
+
 ## Files
 
 ```
@@ -320,6 +359,11 @@ evals/build_trading_snapshot.py # captures docs/trading-snapshot.json from real 
 evals/codechange_cases.json # frozen 55-case code-change eval (sha256 in codechange_cases.sha256)
 evals/run_codechange_eval.py # code-change scenarios; writes CODECHANGE_SCORECARD.md
 evals/build_codechange_snapshot.py # captures docs/codechange-snapshot.json from real runs
+evals/rego_parity_cases.json # frozen 49-case Rego parity suite (sha256 in rego_parity_cases.sha256)
+evals/run_rego_parity_eval.py # Rego parity: Python gate vs opa eval vs frozen expectation
+evals/build_dora_snapshot.py # captures docs/dora-snapshot.json from git + Actions history
+appsec/                   # AppSec Pack: semgrep ruleset + fixtures, rego policy, terraform model
+APPSEC_SCORECARD.md       # AppSec Pack evidence: components, CI run ids, parity scope, DORA definitions
 tests/test_gate.py        # 14 tests, stdlib unittest
 tests/test_resume.py      # 7 resume tests
 tests/test_trading.py     # 16 trading-pack tests

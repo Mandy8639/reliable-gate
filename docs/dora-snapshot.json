@@ -1,0 +1,37 @@
+{
+  "generated_at": "2026-12-07T17:09:22.130578+00:00",
+  "generated_from": "git log of this repository plus `gh run list` for the Tests workflow on main, read at generation time by evals/build_dora_snapshot.py. Frozen snapshot: the demo page renders this file and makes no live calls, so the numbers age until the snapshot is regenerated.",
+  "window": {
+    "first_commit": "2026-11-28T16:09:38-05:00",
+    "last_commit": "2026-12-07T16:47:04+00:00",
+    "ci_runs_fetched": 5,
+    "ci_run_limit": 100
+  },
+  "definitions": {
+    "deployment_frequency": "A deployment is a commit landing on main: the GitHub Pages demo in docs/ redeploys on push to main. Frequency is main commits per week over the observed window.",
+    "lead_time": "Median time from a commit's author timestamp to the completion of the Tests CI run for that exact commit (matched by head SHA): commit to verified. This repo lands by direct push, so no pull request lead time exists to measure.",
+    "change_failure_rate": "Tests workflow runs on main that completed with conclusion failure, divided by all completed Tests runs on main in the fetched history.",
+    "mttr": "Median time from a failed Tests run's completion to the next successful Tests run's completion on main. Failures with no later success in the window are counted as unrecovered and excluded from the median."
+  },
+  "metrics": {
+    "deployment_frequency": {
+      "deployments": 15,
+      "per_week": 11.91
+    },
+    "lead_time": {
+      "median_hours": 0.01,
+      "samples": 5
+    },
+    "change_failure_rate": {
+      "rate": 0.2,
+      "failed_runs": 1,
+      "total_runs": 5
+    },
+    "mttr": {
+      "median_hours": 0.02,
+      "recovered_failures": 1,
+      "unrecovered_failures": 0
+    }
+  },
+  "caveat": "These are delivery metrics for a one-person demo repository with a short history, computed from the repo's own git and CI records. They describe this repo's habits, not a production service's DORA profile."
+}

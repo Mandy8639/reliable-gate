@@ -48,3 +48,51 @@ jobs:
 
       - name: MCP transport parity (library vs live server)
         run: python mcp/test_parity.py
+
+      # AppSec Pack: the Semgrep ruleset must actually execute.
+      # The runner asserts the clean fixtures produce zero
+      # findings and every rule fires on the seeded-bad fixtures.
+      # setuptools<81 is pinned because semgrep 1.116.0 imports
+      # pkg_resources at startup, which newer setuptools removed.
+      - name: Install Semgrep (pinned, AppSec Pack)
+        run: pip install "semgrep==1.116.0" "setuptools<81"
+
+      - name: Semgrep fixture assertions (AppSec Pack)
+        run: python appsec/semgrep/run_semgrep_checks.py
+
+      # AppSec Pack: Rego parity. The runner fails loudly when no
+      # opa binary exists, so this pinned install is what makes
+      # the parity evidence real.
+      - name: Install OPA (pinned, AppSec Pack)
+        run: |
+          curl -sL -o /tmp/opa https://openpolicyagent.org/downloads/v1.9.0/opa_linux_amd64_static
+          chmod +x /tmp/opa
+          sudo mv /tmp/opa /usr/local/bin/opa
+          opa version
+
+      - name: Frozen Rego parity eval (49 cases, hash-guarded)
+        run: python -m evals.run_rego_parity_eval
+
+  # AppSec Pack: the Terraform module is validated, never applied.
+  # init runs with no backend and no credentials are configured.
+  appsec-infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Terraform init (no backend, model only)
+        working-directory: appsec/terraform
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        working-directory: appsec/terraform
+        run: terraform validate
+
+      - name: Terraform fmt check
+        working-directory: appsec/terraform
+        run: terraform fmt -check
