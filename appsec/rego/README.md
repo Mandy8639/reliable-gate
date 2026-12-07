@@ -107,3 +107,56 @@ context). Field by field:
 
 The policy output is `data.codechange.result`:
 `{"decision": "ALLOW" | "HOLD" | "BLOCK", "reason_code": "..."}`.
+
+## Cortex Tools Pack parity (a separate suite)
+
+`cortex.rego` (package `cortex`) is the same treatment for the
+Cortex Tools Pack: a second encoding of the stateless decision
+rules in `reliable_gate/cortex.py` (CortexGate), in the same
+rule order. Its parity suite is separate from the 49-case
+code-change suite above, which is unchanged:
+`evals/cortex_parity_cases.json` (hash-locked) lists the 16
+single-call decide cases from the frozen 25-case Cortex suite,
+and `evals/run_cortex_rego_parity_eval.py` asserts the frozen
+expectation, the Python CortexGate, and `opa eval` on
+`cortex.rego` agree on decision AND reason code for each one.
+
+Covered: unregistered tool BLOCK, server-removed BLOCK,
+schema-drift HOLD, deprecated HOLD, injection BLOCK, missing
+identity BLOCK, expired identity BLOCK, cross-tenant BLOCK,
+scope-escalation BLOCK, insufficient-scope BLOCK, jurisdiction
+BLOCK, prod write HOLD, prod irreversible HOLD, irreversible
+HOLD, and the fall-through ALLOW. The identity claims behind
+the identity rules are SIMULATED claims objects: no real IdP.
+
+Not covered, honestly: the intake cases (registration
+outcomes, not gate decisions) and the three scenario cases
+(drift over time, deprecation mid-session, a server removed
+mid-session). Those are stateful sequences against a live
+catalog; the Rego policy is a stateless function, so the
+catalog-state facts (registered, server_removed,
+pending_reapproval, deprecated) reach it as derived input
+booleans for the single-call cases, computed by
+`evals/cortex_parity_common.py` from the default catalog.
+Claiming parity on the sequences would test the input builder
+more than the policy.
+
+Input mapping for `cortex.rego` (derived by
+`evals/cortex_parity_common.py`, shared with the Cedar-style
+parity runner so both encodings are fed identical facts):
+
+| Rego input field | Source |
+| --- | --- |
+| `tool`, `env_normalized`, `region` | case `tool`; case `env` through `normalize_env` (production becomes prod); `context.region` |
+| `registered`, `server_removed`, `pending_reapproval`, `deprecated`, `risk_tier`, `required_scope`, `allowed_regions_present`, `allowed_regions` | the tool's entry in a fresh default catalog (`build_default_catalog`) |
+| `identity_present`, `identity_expired`, `cross_tenant`, `escalation`, `scopes` | `identity_facts` on the case's SIMULATED claims: present at all, `exp` at or before `context.now`, claims tenant vs `context.tenant`, requested scopes beyond granted scopes, granted scopes |
+| `arg_text_lower` | the case's argument values joined with spaces, lowercased (the injection scan reads this; the patterns live in the Rego file) |
+
+The policy output is `data.cortex.result`:
+`{"decision": "ALLOW" | "HOLD" | "BLOCK", "reason_code": "..."}`.
+
+Run it with:
+
+```
+python3 -m evals.run_cortex_rego_parity_eval
+```

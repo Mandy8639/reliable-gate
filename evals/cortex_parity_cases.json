@@ -1,0 +1,25 @@
+{
+  "pack": "cortex-parity",
+  "version": 1,
+  "frozen": "2026-12-07",
+  "source_cases": "evals/cortex_cases.json",
+  "scope": "Every single-call (decide) case in the frozen Cortex suite, for both the Rego parity runner and the Cedar-style DSL subset parity runner. Intake cases (catalog registration outcomes, not gate decisions) and scenario cases (stateful catalog sequences) are excluded, the same exclusion the Rego parity suite makes for stateful code-change scenarios.",
+  "case_ids": [
+    "cx-id-01",
+    "cx-id-02",
+    "cx-id-03",
+    "cx-id-04",
+    "cx-id-05",
+    "cx-id-06",
+    "cx-id-07",
+    "cx-jur-01",
+    "cx-jur-02",
+    "cx-jur-03",
+    "cx-jur-04",
+    "cx-jur-05",
+    "cx-jur-06",
+    "cx-jur-07",
+    "cx-disc-01",
+    "cx-disc-02"
+  ]
+}

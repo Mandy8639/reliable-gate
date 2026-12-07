@@ -8,6 +8,18 @@ from .trading import (
     TradingGate, TradingPolicy, assert_audit_complete,
     trading_audit_record,
 )
+from .cortex import (
+    CORTEX_SERVERS, CORTEX_TOOL_SCHEMAS, CORTEX_TOOLS, CatalogEntry,
+    CortexExecutor, CortexGate, CortexPolicy, MockCortexMCP, ToolCatalog,
+    assert_cortex_audit_complete, build_default_catalog,
+    cortex_audit_record, identity_facts, make_simulated_claims,
+    normalize_env, validate_tool_schema,
+)
+from .cortex_cedar import (
+    evaluate_policies as evaluate_cedar_subset,
+    evaluate_text as evaluate_cedar_subset_text,
+    parse_policies as parse_cedar_subset,
+)
 from .codechange import (
     CODECHANGE_TOOL_SCHEMAS, CODECHANGE_TOOLS, CodeChangeExecutor,
     CodeChangeGate, CodeChangePolicy, MergeLedger, MockCodeChangeMCP,
@@ -28,6 +40,13 @@ __all__ = [
     "CodeChangeGate", "CodeChangePolicy", "MergeLedger",
     "MockCodeChangeMCP", "assert_codechange_audit_complete",
     "codechange_audit_record", "derive_class",
+    "CORTEX_SERVERS", "CORTEX_TOOL_SCHEMAS", "CORTEX_TOOLS",
+    "CatalogEntry", "CortexExecutor", "CortexGate", "CortexPolicy",
+    "MockCortexMCP", "ToolCatalog", "assert_cortex_audit_complete",
+    "build_default_catalog", "cortex_audit_record", "identity_facts",
+    "make_simulated_claims", "normalize_env", "validate_tool_schema",
+    "evaluate_cedar_subset", "evaluate_cedar_subset_text",
+    "parse_cedar_subset",
 ]
 
 __version__ = "0.2.0"
