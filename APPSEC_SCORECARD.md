@@ -83,8 +83,13 @@ the delivery report for this work.
 
 | Workflow | Commit | Run id | Conclusion |
 | --- | --- | --- | --- |
-| Tests (includes Semgrep assertions, Rego parity, Terraform job) | PENDING | PENDING | PENDING |
-| CodeQL | PENDING | PENDING | PENDING |
+| Tests (includes Semgrep assertions, Rego parity, Terraform job) | 992629a | 47875563804 | success |
+| CodeQL | 992629a | 47875563974 | success |
+
+Job detail for the Tests run: the `test` job passed every step,
+including "Semgrep fixture assertions (AppSec Pack)" and
+"Frozen Rego parity eval (49 cases, hash-guarded)"; the
+`appsec-infra` job passed init, validate, and fmt -check.
 
 ## Honest limits
 
