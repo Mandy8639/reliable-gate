@@ -8,6 +8,12 @@ from .trading import (
     TradingGate, TradingPolicy, assert_audit_complete,
     trading_audit_record,
 )
+from .codechange import (
+    CODECHANGE_TOOL_SCHEMAS, CODECHANGE_TOOLS, CodeChangeExecutor,
+    CodeChangeGate, CodeChangePolicy, MergeLedger, MockCodeChangeMCP,
+    assert_codechange_audit_complete, codechange_audit_record,
+    derive_class,
+)
 
 __all__ = [
     "ALLOW", "BLOCK", "HOLD",
@@ -18,6 +24,10 @@ __all__ = [
     "WRITE_TOOLS", "IdempotencyLedger", "MockTradingMCP", "TradingExecutor",
     "TradingGate", "TradingPolicy", "assert_audit_complete",
     "trading_audit_record",
+    "CODECHANGE_TOOL_SCHEMAS", "CODECHANGE_TOOLS", "CodeChangeExecutor",
+    "CodeChangeGate", "CodeChangePolicy", "MergeLedger",
+    "MockCodeChangeMCP", "assert_codechange_audit_complete",
+    "codechange_audit_record", "derive_class",
 ]
 
 __version__ = "0.2.0"

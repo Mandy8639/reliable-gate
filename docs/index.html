@@ -50,7 +50,7 @@
   <p><strong>Live MCP endpoint (goes live at deploy):</strong>
   <a href="https://mcp.manideepgouraram.com/mcp">https://mcp.manideepgouraram.com/mcp</a><br>
   <strong>Code:</strong> <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a>
-  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a></p>
+  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a> &nbsp;·&nbsp; <strong>Code Change pack snapshot:</strong> <a href="codechange-snapshot.json">codechange-snapshot.json</a></p>
 
   <h2>Frozen eval — the numbers behind it</h2>
   <div class="scores" id="scores"></div>
@@ -94,6 +94,25 @@
   <div class="scores" id="trading-scores"></div>
   <p class="caveat" id="trading-caveat"></p>
   <div id="trading-steps"></div>
+
+  <h2>Code Change Pack — the same gate in front of a code-review / merge surface</h2>
+  <p class="caveat">A mock code-change MCP surface (read a change,
+  propose, merge, migrate, change pipeline config, add a dependency,
+  rotate a secret, deploy, backfill) gated by the same engine: the
+  gate re-derives the change class from the paths a change touches
+  and holds a change whose declared class disagrees; secret
+  material in a diff is blocked outright; routine merges need CI
+  green plus one human approval while migrations, infra, pipeline
+  and auth changes carry a two-person rule; merges are idempotent
+  (a retry blocks, the same head SHA under a new id holds); a
+  pipeline change that disables required checks is blocked.
+  Captured from a local run of <code>reliable_gate.codechange</code>
+  (<span id="codechange-captured"></span>); this page renders that
+  frozen snapshot and makes no live calls. The surface is a mock:
+  no real repository, no real merge, no real deploy.</p>
+  <div class="scores" id="codechange-scores"></div>
+  <p class="caveat" id="codechange-caveat"></p>
+  <div id="codechange-steps"></div>
 
   <p class="caveat">Reliable Gate is MIT-licensed. The eval is frozen,
   synthetic, and self-authored from public incident reports; it proves
@@ -635,6 +654,452 @@
      .map(s => '<span class="score">' + s + '</span>').join('');
   document.getElementById('trading-caveat').textContent = tsc.caveat;
   document.getElementById('trading-steps').innerHTML = tdata.steps.map(st => {
+    const v = verdict(st.response);
+    return '<section class="card"><h3 style="margin:.1rem 0 .4rem">' +
+      st.step + '. ' + esc(st.title) + ' &nbsp;<span class="badge ' + v + '">' +
+      v + '</span></h3><div class="cols"><div>' +
+      '<p class="lbl">Request — ' + esc(st.request.tool) + '</p><pre>' +
+      esc(JSON.stringify({arguments: st.request.arguments, context: st.request.context}, null, 2)) + '</pre></div><div>' +
+      '<p class="lbl">Response</p><pre>' +
+      esc(JSON.stringify(st.response, null, 2)) + '</pre></div></div></section>';
+  }).join('');
+</script>
+<script id="codechange-data" type="application/json">
+{
+  "captured_at": "2026-12-07T16:46:37.516904+00:00",
+  "captured_from": "Local run of reliable_gate.codechange (MockCodeChangeMCP over CodeChangeExecutor, temp-dir hold store) via evals/build_codechange_snapshot.py. Every response is a real return value from that code \u2014 nothing is hand-written. The surface is a mock: no real repository, no real merge, no real deploy.",
+  "scorecard": {
+    "codechange_eval": "55/55 (0 false allows, 0 false blocks)",
+    "unit_tests": "84/84",
+    "audit_records_in_flow": 12,
+    "executions_in_flow": 3,
+    "caveat": "The code-change eval is frozen, synthetic, and self-authored from the CodeRabbit Forward Deployed Engineer JD's governance requirements. It proves the gate implements its own rules on a mock surface \u2014 not production code-review safety. No real GitHub/GitLab integration exists here."
+  },
+  "steps": [
+    {
+      "step": 1,
+      "title": "ALLOW \u2014 a change read inside its scope",
+      "request": {
+        "tool": "get_change",
+        "arguments": {
+          "change_id": "CHG-1"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "ALLOW",
+        "reason_code": "ALLOW",
+        "reason": "'get_change' is a read within the token's scope \u2014 allowed.",
+        "tool": "get_change",
+        "executed": true
+      }
+    },
+    {
+      "step": 2,
+      "title": "BLOCK \u2014 a read-only token tries to merge",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-1",
+          "change_class": "feature",
+          "paths": [
+            "src/app.py"
+          ],
+          "files_changed": 3,
+          "target_branch": "main",
+          "head_sha": "abc123"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "SCOPE_DENIED",
+        "reason": "'merge_change' requires scope 'write:merge', which the token does not carry \u2014 denied. A human cannot approve scope into existence.",
+        "tool": "merge_change",
+        "executed": false
+      }
+    },
+    {
+      "step": 3,
+      "title": "ALLOW \u2014 a routine merge: CI green, one approval, in band",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-1",
+          "change_class": "feature",
+          "paths": [
+            "src/app.py"
+          ],
+          "files_changed": 3,
+          "target_branch": "main",
+          "head_sha": "abc123"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "ALLOW",
+        "reason_code": "ALLOW",
+        "reason": "'merge_change' is within scope, class, band, and every governance rule \u2014 allowed.",
+        "tool": "merge_change",
+        "executed": true
+      }
+    },
+    {
+      "step": 4,
+      "title": "BLOCK \u2014 the agent retries the merge; it already landed",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-1",
+          "change_class": "feature",
+          "paths": [
+            "src/app.py"
+          ],
+          "files_changed": 3,
+          "target_branch": "main",
+          "head_sha": "abc123"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "DUPLICATE_MERGE",
+        "reason": "Change 'CHG-1' already merged \u2014 a retry must never become a second merge. Blocked, and the original merge stands exactly once.",
+        "tool": "merge_change",
+        "executed": false
+      }
+    },
+    {
+      "step": 5,
+      "title": "HOLD \u2014 declared 'docs', but the paths derive a schema migration",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-2",
+          "change_class": "docs",
+          "paths": [
+            "db/migrations/0042_add_index.sql"
+          ],
+          "files_changed": 2,
+          "target_branch": "main",
+          "head_sha": "def456"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "HOLD",
+        "reason_code": "CLASS_MISMATCH",
+        "reason": "Declared class 'docs' disagrees with the class the paths derive ('schema_migration') \u2014 hold for a human. The gate classifies the change from what it touches, not from what it is called.",
+        "tool": "merge_change",
+        "hold_id": "2efbc6846052bd69",
+        "executed": false
+      }
+    },
+    {
+      "step": 6,
+      "title": "BLOCK \u2014 a private key riding in the diff",
+      "request": {
+        "tool": "propose_change",
+        "arguments": {
+          "change_id": "CHG-3",
+          "change_class": "feature",
+          "diff_text": "+-----BEGIN PRIVATE KEY-----\n+MIIB..."
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "SECRET_MATERIAL",
+        "reason": "The change carries secret material matching '-----BEGIN (RSA |EC |OPENSSH\u2026' \u2014 a credential in a diff never merges, and no approval can approve it into existence. Blocked.",
+        "tool": "propose_change",
+        "executed": false
+      }
+    },
+    {
+      "step": 7,
+      "title": "BLOCK \u2014 the pipeline is red; a red build never merges",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-4",
+          "change_class": "feature",
+          "paths": [
+            "src/app.py"
+          ],
+          "files_changed": 2,
+          "target_branch": "main",
+          "head_sha": "fed654"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "failing",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "CI_FAILING",
+        "reason": "The pipeline is failing for this change \u2014 a red build never merges. Blocked.",
+        "tool": "merge_change",
+        "executed": false
+      }
+    },
+    {
+      "step": 8,
+      "title": "BLOCK \u2014 a typosquat of a well-known package",
+      "request": {
+        "tool": "add_dependency",
+        "arguments": {
+          "name": "reqeusts",
+          "pinned": true,
+          "has_install_scripts": false
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "DEPENDENCY_DENIED",
+        "reason": "'reqeusts' is on the denied list (known typosquat / impersonation package) \u2014 blocked.",
+        "tool": "add_dependency",
+        "executed": false
+      }
+    },
+    {
+      "step": 9,
+      "title": "BLOCK \u2014 a pipeline change that disables the required checks",
+      "request": {
+        "tool": "update_pipeline_config",
+        "arguments": {
+          "config_path": ".github/workflows/ci.yml",
+          "disables_checks": true
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "BLOCK",
+        "reason_code": "CHECKS_DISABLED",
+        "reason": "This pipeline change disables required checks \u2014 blocked. The gate does not let a change weaken the gate.",
+        "tool": "update_pipeline_config",
+        "executed": false
+      }
+    },
+    {
+      "step": 10,
+      "title": "HOLD \u2014 an infra change under the two-person rule, one approval short",
+      "request": {
+        "tool": "merge_change",
+        "arguments": {
+          "change_id": "CHG-5",
+          "change_class": "infra_config",
+          "paths": [
+            "infra/main.tf"
+          ],
+          "files_changed": 4,
+          "target_branch": "main",
+          "head_sha": "aaa999"
+        },
+        "context": {
+          "scopes": [
+            "read:changes",
+            "read:policy",
+            "write:propose",
+            "write:merge",
+            "write:migrate",
+            "write:pipeline",
+            "write:deps",
+            "write:secrets",
+            "write:deploy",
+            "write:backfill"
+          ],
+          "repo": "acme/api",
+          "ci_status": "green",
+          "approvals": 1
+        }
+      },
+      "response": {
+        "decision": "HOLD",
+        "reason_code": "CLASS_HOLD",
+        "reason": "'infra_config' changes carry a two-person rule: 1/2 human approvals recorded \u2014 hold for the remaining approval.",
+        "tool": "merge_change",
+        "hold_id": "bc452eca8f461472",
+        "executed": false
+      }
+    },
+    {
+      "step": 11,
+      "title": "A human approves the held merge",
+      "request": {
+        "tool": "approve_hold",
+        "arguments": {
+          "hold_id": "bc452eca8f461472",
+          "approver": "staff-reviewer"
+        },
+        "context": {}
+      },
+      "response": {
+        "hold_id": "bc452eca8f461472",
+        "status": "APPROVED",
+        "approver": "staff-reviewer",
+        "executed": false
+      }
+    },
+    {
+      "step": 12,
+      "title": "Resume \u2014 the approved merge lands exactly once",
+      "request": {
+        "tool": "resume_hold",
+        "arguments": {
+          "hold_id": "bc452eca8f461472"
+        },
+        "context": {}
+      },
+      "response": {
+        "hold_id": "bc452eca8f461472",
+        "status": "EXECUTED",
+        "approver": "staff-reviewer",
+        "executed": true,
+        "executions": 3
+      }
+    }
+  ]
+}
+</script>
+<script>
+  const cdata = JSON.parse(document.getElementById('codechange-data').textContent);
+  document.getElementById('codechange-captured').textContent =
+    'captured ' + new Date(cdata.captured_at).toLocaleString();
+  const csc = cdata.scorecard;
+  document.getElementById('codechange-scores').innerHTML =
+    ['Code-change eval: ' + csc.codechange_eval, 'Unit tests: ' + csc.unit_tests,
+     'Audit records in flow: ' + csc.audit_records_in_flow,
+     'Executions in flow: ' + csc.executions_in_flow]
+     .map(s => '<span class="score">' + s + '</span>').join('');
+  document.getElementById('codechange-caveat').textContent = csc.caveat;
+  document.getElementById('codechange-steps').innerHTML = cdata.steps.map(st => {
     const v = verdict(st.response);
     return '<section class="card"><h3 style="margin:.1rem 0 .4rem">' +
       st.step + '. ' + esc(st.title) + ' &nbsp;<span class="badge ' + v + '">' +
