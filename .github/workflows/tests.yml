@@ -66,6 +66,9 @@ jobs:
       - name: MCP transport parity (library vs live server)
         run: python mcp/test_parity.py
 
+      - name: OAuth sign-in + ownership (v0.4)
+        run: python mcp/test_auth.py
+
       # AppSec Pack: the Semgrep ruleset must actually execute.
       # The runner asserts the clean fixtures produce zero
       # findings and every rule fires on the seeded-bad fixtures.

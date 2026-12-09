@@ -75,6 +75,12 @@
   actually created, exactly once. Connect to the live endpoint and
   try it: create a record, delete it through the gate, and list your
   vault — it is gone.</p>
+  <p><strong>New in v0.4 (sign-in and ownership):</strong> the server
+  now sits behind OAuth sign-in (with Dynamic Client Registration).
+  Vault records and holds are tied to the signed-in account: only
+  their owner can list, read, approve, resume, delete, or share
+  them, and a <code>vault_id</code> is now just a namespace label
+  inside that account, not an access key.</p>
   <div id="steps"></div>
 
   <h2>Trading Scenario Pack — the same gate in front of a trading MCP</h2>

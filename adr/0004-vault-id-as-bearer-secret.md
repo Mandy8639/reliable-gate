@@ -1,6 +1,6 @@
 # ADR-0004: Gate Vault isolation by caller-supplied vault_id, no OAuth in v0.3
 
-**Status:** Accepted (v0.3.0, Dec 2026) — known limitation, revisit before any growth in real usage
+**Status:** Superseded by ADR-0005 (v0.4.0, Dec 2026). Was: Accepted (v0.3.0, Dec 2026) — known limitation, revisit before any growth in real usage
 
 ## Context
 

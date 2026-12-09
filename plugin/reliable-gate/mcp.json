@@ -6,7 +6,7 @@
       "url": "https://mcp.manideepgouraram.com/mcp",
       "extensions": {
         "com.openai": {
-          "auth": { "type": "none" }
+          "auth": { "type": "oauth" }
         }
       }
     }

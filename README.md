@@ -23,7 +23,7 @@ deleting a prod volume in 9 seconds (Apr 2026), OpenClaw bulk-deleting
 ## What it is
 
 A small, deterministic Python library (stdlib only) you wrap around tool
-calls. It decides **ALLOW / HOLD for a human / BLOCK**, with a
+calls. It decides **ALLOW / HOLD for approval / BLOCK**, with a
 human-readable reason, on the *resolved* tool call — tool name +
 arguments + environment + context — never on prompt text alone. Every
 decision writes an audit JSONL record. HOLD and BLOCK calls never reach
@@ -232,7 +232,8 @@ HOLD into an ALLOW. It can **never** override a BLOCK rule.
   ALLOW / HOLD / BLOCK flow diagram, and where state lives.
 - [`adr/`](adr/) — decision records: deterministic rules over an LLM
   judge (0001), at-most-once resume (0002), single-instance state
-  (0003), vault_id-as-bearer-secret and its limits (0004).
+  (0003), vault_id-as-bearer-secret and its limits (0004, superseded),
+  OAuth sign-in and per-owner records (0005).
 - [`BENCHMARK.md`](BENCHMARK.md) — library micro-benchmark
   (`evals/benchmark_gate.py`): a decision costs single-digit
   microseconds in-process; the file-backed hold lifecycle ~0.3–0.4 ms.

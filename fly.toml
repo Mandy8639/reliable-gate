@@ -14,6 +14,12 @@ primary_region = "iad" # Ashburn, VA — closest Fly region to NJ/NYC
   RELIABLE_GATE_HOLDS_PATH = "/data/holds.json"
   RELIABLE_GATE_AUDIT_PATH = "/data/audit.jsonl"
   RELIABLE_GATE_VAULT_PATH = "/data/vault.sqlite3"
+  RELIABLE_GATE_HOLD_OWNERS_PATH = "/data/hold_owners.json"
+  RELIABLE_GATE_PUBLIC_URL = "https://mcp.manideepgouraram.com"
+  # The sign-in credentials are NOT set here: they go in Fly secrets
+  # (RELIABLE_GATE_OWNER_USERNAME / RELIABLE_GATE_OWNER_PASSWORD,
+  # see mcp/DEPLOY.md). Without them the server starts in local-dev
+  # mode with sign-in disabled, which must never happen in prod.
 
 [http_service]
   internal_port = 8080

@@ -3,6 +3,35 @@
 Everything in this repo is prepped and locally verified. This runbook
 is the remaining path to `https://mcp.manideepgouraram.com/mcp`.
 
+> **v0.4 note (OAuth sign-in — read before deploying v0.4):**
+> Anthropic's directory review requires sign-in, and v0.4 adds it.
+> Three things must be in place at deploy time, or the server starts
+> in local-dev mode with sign-in DISABLED (the startup banner says
+> so in plain words; check `fly logs` after any deploy):
+>
+> 1. 👤 **Secrets (Mani only, never in the repo or fly.toml):**
+>    ```bash
+>    fly secrets set RELIABLE_GATE_OWNER_USERNAME=<owner username> \
+>                    RELIABLE_GATE_OWNER_PASSWORD=<owner password>
+>    ```
+>    Mani chooses the password himself; it is never written down in
+>    this repo.
+> 2. 🤖 **Public URL:** `fly.toml` `[env]` already sets
+>    `RELIABLE_GATE_PUBLIC_URL = "https://mcp.manideepgouraram.com"`
+>    (the OAuth issuer) and `RELIABLE_GATE_HOLD_OWNERS_PATH =
+>    /data/hold_owners.json` (the hold-ownership map, on the same
+>    volume as `holds.json`). No new volume is needed.
+> 3. 🤖 **One-time migration:** the first v0.4 start claims all
+>    pre-v0.4 vault records, shares, and holds (which carry no
+>    owner) for the configured owner account. Nothing is reassigned
+>    after that. After deploying, verify from a Claude conversation:
+>    connect (expect the OAuth sign-in flow), list a vault created
+>    before v0.4, and confirm the records are still there.
+>
+> Clients (Claude included) register themselves via Dynamic Client
+> Registration and re-sign-in after a server restart; tokens and
+> client registrations are in-memory by design (ADR-0005).
+
 > **v0.3 note (Gate Vault):** the Vault SQLite file MUST live on the
 > existing persistent volume or vault records reset on every deploy.
 > This is already wired: `fly.toml` `[env]` and the `Dockerfile` both

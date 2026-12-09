@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "reliable-gate",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Deterministic gate for irreversible AI agent tool calls: allow, hold for approval, or block.",
   "author": {
     "name": "Manideep Gouraram",
@@ -23,7 +23,7 @@
       "interface": {
         "displayName": "Reliable Gate",
         "shortDescription": "Safety gate for AI agents",
-        "longDescription": "Reliable Gate is a safety checkpoint for AI agents. Before an agent performs an action that cannot be undone \u2014 deleting data, sending a message, issuing a refund, charging a card \u2014 the proposed tool call is evaluated against a fixed, deterministic rule set (no LLM in the decision path). Safe calls are allowed, dangerous calls are blocked, and irreversible or money-moving calls are held until a human approves them; an approved hold then resumes exactly once. The server also operates the Gate Vault: users create real, persistent records through the connector, and deleting or sharing a vault record goes through the same hold-and-approval flow and executes for real on approval \u2014 the record is actually deleted or a share entry actually created. Resumed holds for external calls the server is not connected to (refunds, emails) run as a dry run, and the result says so.",
+        "longDescription": "Reliable Gate is a safety checkpoint for AI agents. Before an agent performs an action that cannot be undone \u2014 deleting data, sending a message, issuing a refund, charging a card \u2014 the proposed tool call is evaluated against a fixed, deterministic rule set (no LLM in the decision path). Safe calls are allowed, dangerous calls are blocked, and irreversible or money-moving calls are held until an approval is recorded for them; an approved hold then resumes exactly once. The server requires OAuth sign-in, and the Gate Vault records and holds a user creates through the connector are tied to their signed-in account: only their owner can list, read, approve, resume, delete, or share them. Deleting or sharing a vault record goes through the same hold-and-approval flow and executes for real on approval: the record is actually deleted or a share entry actually created. Resumed holds for external calls the server is not connected to (refunds, emails) run as a dry run, and the result says so.",
         "developerName": "Manideep Gouraram",
         "category": "Developer Tools",
         "capabilities": [
@@ -106,7 +106,7 @@
         "demo_recording_url": "https://mandy8639.github.io/reliable-gate/demo.mp4"
       },
       "publication": {
-        "release_notes": "0.3.0 \u2014 Gate Vault: the server now operates a real, persistent store of user-created records (create/list/get, isolated per vault_id). Gated vault deletes and shares execute FOR REAL on approved resume, exactly once. External calls (refunds, emails) still resume as an explicit dry run. Server: Reliable Gate v0.3.0 at mcp.manideepgouraram.com."
+        "release_notes": "0.4.0: OAuth sign-in. The server now requires sign-in (OAuth with Dynamic Client Registration), and Gate Vault records and holds are tied to the signed-in account: only their owner can list, read, approve, resume, delete, or share them. The vault_id is now a namespace label inside the account, not an access key. Gated vault deletes and shares still execute for real on approved resume, exactly once; external calls (refunds, emails) still resume as an explicit dry run. Server: Reliable Gate v0.4.0 at mcp.manideepgouraram.com."
       }
     }
   }
