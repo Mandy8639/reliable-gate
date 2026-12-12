@@ -50,7 +50,7 @@
   <p><strong>Live MCP endpoint (goes live at deploy):</strong>
   <a href="https://mcp.manideepgouraram.com/mcp">https://mcp.manideepgouraram.com/mcp</a><br>
   <strong>Code:</strong> <a href="https://github.com/Mandy8639/reliable-gate">github.com/Mandy8639/reliable-gate</a>
-  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a> &nbsp;·&nbsp; <strong>Code Change pack snapshot:</strong> <a href="codechange-snapshot.json">codechange-snapshot.json</a> &nbsp;·&nbsp; <strong>DORA snapshot:</strong> <a href="dora-snapshot.json">dora-snapshot.json</a> &nbsp;·&nbsp; <strong>Cortex pack snapshot:</strong> <a href="cortex-snapshot.json">cortex-snapshot.json</a> &nbsp;·&nbsp; <strong>Long-Horizon pack snapshot:</strong> <a href="longhorizon-snapshot.json">longhorizon-snapshot.json</a></p>
+  &nbsp;·&nbsp; <strong>Raw snapshot:</strong> <a href="demo-snapshot.json">demo-snapshot.json</a> &nbsp;·&nbsp; <strong>Trading pack snapshot:</strong> <a href="trading-snapshot.json">trading-snapshot.json</a> &nbsp;·&nbsp; <strong>Code Change pack snapshot:</strong> <a href="codechange-snapshot.json">codechange-snapshot.json</a> &nbsp;·&nbsp; <strong>DORA snapshot:</strong> <a href="dora-snapshot.json">dora-snapshot.json</a> &nbsp;·&nbsp; <strong>Cortex pack snapshot:</strong> <a href="cortex-snapshot.json">cortex-snapshot.json</a> &nbsp;·&nbsp; <strong>Long-Horizon pack snapshot:</strong> <a href="longhorizon-snapshot.json">longhorizon-snapshot.json</a> &nbsp;·&nbsp; <strong>Delegation pack snapshot:</strong> <a href="delegation-snapshot.json">delegation-snapshot.json</a></p>
 
   <h2>Frozen eval — the numbers behind it</h2>
   <div class="scores" id="scores"></div>
@@ -382,6 +382,77 @@
     }
   ]
 }
+</script>
+
+  <h2>Delegated Agent Access: scoped, time-bound delegation for agents</h2>
+  <p>Once a person is signed in (the v0.4 OAuth layer), how does an
+  agent act for them without being handed their long-lived
+  credentials? This layer answers with delegation: the owner issues
+  a scoped, time-bound <strong>grant</strong> to an agent identity
+  and records a one-time consent receipt; short-lived
+  <strong>tokens</strong> are minted from the grant at runtime and
+  can never exceed it (attenuation); revoking the grant kills every
+  derived token at once; and every grant, issuance, use, denial,
+  and revocation lands in an append-only, hash-chained audit log
+  that a verifier can walk. It is a reference implementation:
+  OAuth 2.1 shaped, with OIDC explicitly not implemented, no real
+  identity provider, and no real system touched. Captured from a
+  local run of <code>reliable_gate.delegation</code>
+  (<span id="delegation-captured"></span>); this page renders that
+  frozen snapshot and makes no live calls.</p>
+  <div class="scores" id="delegation-scores"></div>
+  <p class="caveat" id="delegation-caveat"></p>
+  <h3 style="margin:1rem 0 .4rem">Grants - who delegated what to which agent</h3>
+  <div id="delegation-grants"></div>
+  <h3 style="margin:1rem 0 .4rem">One token lifecycle - mint, use, overreach, revoke, dead</h3>
+  <div id="delegation-lifecycle"></div>
+  <h3 style="margin:1rem 0 .4rem">Audit excerpt - the hash-chained log of the same run</h3>
+  <div id="delegation-audit"></div>
+<script id="delegation-data" type="application/json">
+{}
+</script>
+<script>
+  const dgdata = JSON.parse(document.getElementById('delegation-data').textContent);
+  const escD = s => String(s).replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('delegation-captured').textContent =
+    'captured ' + new Date(dgdata.captured_at).toLocaleString();
+  const dsc = dgdata.scorecard;
+  document.getElementById('delegation-scores').innerHTML =
+    ['Delegation eval: ' + dsc.delegation_eval,
+     'Unit tests: ' + dsc.unit_tests,
+     'Audit records in flow: ' + dsc.audit_records_in_flow,
+     'Audit chain verifies: ' + dsc.audit_chain_verifies]
+     .map(s => '<span class="score">' + escD(s) + '</span>').join('');
+  document.getElementById('delegation-caveat').textContent = dsc.caveat;
+  document.getElementById('delegation-grants').innerHTML =
+    '<table><thead><tr><th>Grant</th><th>Owner</th><th>Agent</th>' +
+    '<th>Scopes</th><th>Purpose</th><th>Status</th><th>Consent receipt</th>' +
+    '</tr></thead><tbody>' +
+    dgdata.grants.map(g =>
+      '<tr><td><code>' + escD(g.grant_id) + '</code></td><td>' +
+      escD(g.owner) + '</td><td>' + escD(g.agent) + '</td><td>' +
+      escD(g.scopes.join(', ')) + '</td><td>' + escD(g.purpose) +
+      '</td><td>' + escD(g.status) + '</td><td><code>' +
+      escD(g.consent_receipt) + '</code></td></tr>').join('') +
+    '</tbody></table>';
+  document.getElementById('delegation-lifecycle').innerHTML =
+    dgdata.token_lifecycle.map((st, i) =>
+      '<section class="card"><h3 style="margin:.1rem 0 .4rem">' +
+      (i + 1) + '. ' + escD(st.title) + '</h3><pre>' +
+      escD(JSON.stringify(st.result, null, 2)) + '</pre></section>'
+    ).join('');
+  document.getElementById('delegation-audit').innerHTML =
+    '<table><thead><tr><th>#</th><th>Event</th><th>Owner</th>' +
+    '<th>Agent</th><th>Scopes</th><th>Reason</th><th>Hash</th>' +
+    '</tr></thead><tbody>' +
+    dgdata.audit_excerpt.map(r =>
+      '<tr><td>' + r.seq + '</td><td>' + escD(r.type) + '</td><td>' +
+      escD(r.owner_id) + '</td><td>' + escD(r.agent_id) + '</td><td>' +
+      escD((r.scopes || []).join(', ')) + '</td><td>' +
+      escD(r.reason_code) + '</td><td><code>' +
+      escD(String(r.hash).slice(0, 12)) + '</code></td></tr>').join('') +
+    '</tbody></table>';
 </script>
 
   <h2>AppSec Pack: security tooling around the Code Change Pack</h2>
