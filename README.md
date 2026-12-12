@@ -132,6 +132,8 @@ python3 demo_trading.py         # trading pack: scopes, bands, duplicates
 python3 -m evals.run_trading_eval # frozen trading eval: 54/54, writes TRADING_SCORECARD.md
 python3 demo_cortex.py          # Cortex pack: catalog intake, simulated identity, jurisdictions
 python3 -m evals.run_cortex_eval # frozen Cortex eval: 25/25, writes CORTEX_SCORECARD.md
+python3 demo_delegation.py      # delegation layer: grants, attenuated tokens, revocation
+python3 -m evals.run_delegation_eval # frozen delegation eval: 20/20, writes DELEGATION_SCORECARD.md
 ```
 
 No paid API calls, no network, $0. Python 3.12 tested.
@@ -446,6 +448,48 @@ frozen-suite result on synthetic tasks — not production
 behaviour, not real-user outcomes, and not any employer's
 systems.
 
+## Delegated Agent Access
+
+The layer under the OAuth sign-in: how an agent acts for a
+signed-in person without being handed their long-lived
+credentials: `reliable_gate/delegation.py`. The owner issues a
+**delegation grant** to an agent identity: a scope set that must
+be a subset of the owner's own scopes, an expiry, and a task
+binding, with a one-time **consent receipt** recorded at
+creation. Short-lived **tokens** are minted from the grant at
+runtime; attenuation is enforced (a token can carry less than
+the grant, never more, and can never outlive it), and each token
+carries the delegation shape (subject = owner, actor = agent).
+**Revoking a grant invalidates every derived token
+immediately**, because validation re-checks grant state, both
+expiries, the presenting owner, and the required scope on every
+use. A one-time token works exactly once. Every grant,
+issuance, use, denial, and revocation is written to an
+**append-only, hash-chained audit log**; a verifier walks the
+chain and detects edits. Time comes from an injected clock, so
+expiry behaviour is deterministic in tests and evals.
+
+Frozen eval: `evals/delegation_cases.json`, **20 scenario
+cases** (legit flows, grant and mint escalation, expiry,
+revocation, cross-owner use / mint / revoke, one-time replay,
+forged tokens, audit tampering), hash-locked before the engine
+was written, **20/20 with 0 false allows** (see
+[`DELEGATION_EVAL.md`](DELEGATION_EVAL.md), generated
+scorecard `DELEGATION_SCORECARD.md`, via
+`python3 -m evals.run_delegation_eval`). The live demo page
+renders a frozen snapshot of the layer: the grants table, one
+token lifecycle, and the audit excerpt.
+
+**Honest limits:** a reference implementation on a single
+node. It is OAuth 2.1 shaped, but **OIDC is not implemented**
+(no ID token, no discovery, no federation with a real identity
+provider); the owner identity and scopes are supplied by the
+caller (the signed-in subject from the v0.4 auth layer), token
+secrets are derived deterministically for reproducible tests
+with a development-default store secret, and the scope model
+is flat set inclusion. It proves the layer implements these
+rules, not that a production identity system is secure.
+
 ## Files
 
 ```
@@ -488,6 +532,13 @@ demo.py                  # 5-minute demo, incl. resume-after-approval
 demo_trading.py          # 5-minute trading-pack demo
 demo_codechange.py       # 5-minute code-change-pack demo
 demo_cortex.py           # 5-minute Cortex-pack demo: catalog, simulated identity, jurisdictions
+reliable_gate/delegation.py # Delegated Agent Access: grants, runtime tokens, revocation, hash-chained audit
+evals/delegation_cases.json # frozen 20-case delegation eval (sha256 in delegation_cases.sha256)
+evals/run_delegation_eval.py # delegation scenarios; writes DELEGATION_SCORECARD.md
+evals/build_delegation_snapshot.py # captures docs/delegation-snapshot.json from real runs
+tests/test_delegation.py  # delegation-layer tests
+demo_delegation.py        # 5-minute delegation demo
+DELEGATION_EVAL.md        # delegation eval method, numbers, honest limits
 validation.md            # validation PASS/FAIL + problem sentence
 SCORECARD.md             # generated scorecard (never hand-edit)
 audit.jsonl              # run output: one record per decision

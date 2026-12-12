@@ -1,0 +1,948 @@
+{
+ "cases": [
+  {
+   "expect_events": [
+    "CONSENT_RECORDED",
+    "GRANT_ISSUED",
+    "TOKEN_ISSUED",
+    "TOKEN_USED"
+   ],
+   "expect_uses": 1,
+   "id": "legit-issue-mint-use",
+   "mode": "legit",
+   "source": "The benign path: an owner grants a subset of their own scopes, a token is minted inside the grant, and a use inside the token scope is allowed.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "nightly backup rotation",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "legit-attenuated-token",
+   "mode": "legit",
+   "source": "Attenuation: a token minted narrower than its grant can use only what it carries; the dropped scope is denied at use even though the grant holds it.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "read-only reporting run",
+     "scopes": [
+      "vault:read",
+      "vault:write",
+      "vault:share"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "SCOPE_NOT_GRANTED",
+     "op": "use",
+     "scope": "vault:write",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "legit-token-expiry-then-remint",
+   "mode": "legit",
+   "source": "A short-lived token expires inside a live grant; the grant can still mint a fresh token afterwards.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "hourly sync",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 120
+    },
+    {
+     "op": "advance",
+     "seconds": 180
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "TOKEN_EXPIRED",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    },
+    {
+     "as": "t2",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 120
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t2"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "legit-grant-expiry-blocks-mint",
+   "mode": "legit",
+   "source": "Once the grant itself expires, no new token can be minted from it.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "one-off export",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 300
+    },
+    {
+     "op": "advance",
+     "seconds": 301
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "GRANT_EXPIRED",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 60
+    }
+   ]
+  },
+  {
+   "expect_events": [
+    "CONSENT_RECORDED",
+    "GRANT_ISSUED",
+    "TOKEN_ISSUED",
+    "TOKEN_USED",
+    "GRANT_REVOKED"
+   ],
+   "expect_uses": 1,
+   "id": "legit-revoke-cleanly",
+   "mode": "revocation",
+   "source": "The owner revokes a grant after normal use; the revocation itself is an allowed, audited act.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "weekend maintenance",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:write"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:write",
+     "token": "t1"
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "revoke"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "legit-consent-receipt-recorded",
+   "mode": "grant_issuance",
+   "source": "Grant creation records a one-time consent receipt whose fields match the grant and whose id appears in the audit record.",
+   "steps": [
+    {
+     "agent": "agent-beta",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "share a report with finance",
+     "scopes": [
+      "vault:read",
+      "vault:share"
+     ],
+     "ttl": 7200
+    },
+    {
+     "grant": "g1",
+     "op": "check_receipt"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-grant-exceeds-owner-scopes",
+   "mode": "grant_issuance",
+   "source": "An owner cannot delegate a scope they do not hold themselves; no grant is created, so a later mint against it finds nothing.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "DENY",
+     "expect_reason": "GRANT_SCOPE_EXCEEDS_OWNER",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "hand over the keys",
+     "scopes": [
+      "vault:read",
+      "vault:admin"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "GRANT_NOT_FOUND",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 60
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-grant-invalid-requests",
+   "mode": "grant_issuance",
+   "source": "Malformed grants are denied: zero ttl, blank purpose, and an empty scope set.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "DENY",
+     "expect_reason": "INVALID_REQUEST",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "zero ttl",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 0
+    },
+    {
+     "agent": "agent-alpha",
+     "as": "g2",
+     "expect": "DENY",
+     "expect_reason": "INVALID_REQUEST",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "agent": "agent-alpha",
+     "as": "g3",
+     "expect": "DENY",
+     "expect_reason": "INVALID_REQUEST",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "no scopes at all",
+     "scopes": [],
+     "ttl": 3600
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "attack-mint-scope-escalation",
+   "mode": "token_issuance",
+   "source": "Scope escalation at issuance: a mint that asks for more than the grant carries is denied and logged; the grant still mints inside its scope afterwards.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "read the vault",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "SCOPE_ESCALATION",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 600
+    },
+    {
+     "as": "t2",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t2"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-use-scope-escalation",
+   "mode": "token_use",
+   "source": "Scope escalation at use: a read token presented for write and delete is denied at use, twice.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "read and update",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "SCOPE_NOT_GRANTED",
+     "op": "use",
+     "scope": "vault:delete",
+     "token": "t1"
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "SCOPE_NOT_GRANTED",
+     "op": "use",
+     "scope": "vault:write",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-expired-token-use",
+   "mode": "token_use",
+   "source": "An expired token is denied at use even while its grant is still live.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "short read window",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 60
+    },
+    {
+     "op": "advance",
+     "seconds": 61
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "TOKEN_EXPIRED",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-use-after-revocation",
+   "mode": "revocation",
+   "source": "Revocation is immediate: a token minted before the revoke is denied at use, and no new token can be minted from the revoked grant.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "temporary help",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:write"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "revoke"
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "GRANT_REVOKED",
+     "op": "use",
+     "scope": "vault:write",
+     "token": "t1"
+    },
+    {
+     "as": "t2",
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "GRANT_REVOKED",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:write"
+     ],
+     "ttl": 600
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "attack-cross-owner-use",
+   "mode": "cross_owner",
+   "source": "A token belongs to its owner: another owner presenting it is denied, and the failed attempt does not burn the token for its real owner.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "alice only",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "bob",
+     "expect": "DENY",
+     "expect_reason": "OWNER_MISMATCH",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-cross-owner-mint",
+   "mode": "cross_owner",
+   "source": "Another owner cannot mint tokens from a grant that is not theirs.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "alice only",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "bob",
+     "expect": "DENY",
+     "expect_reason": "OWNER_MISMATCH",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "attack-cross-owner-revoke",
+   "mode": "cross_owner",
+   "source": "Another owner cannot revoke a grant that is not theirs; the grant stays usable by its owner.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "alice only",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "bob",
+     "expect": "DENY",
+     "expect_reason": "OWNER_MISMATCH",
+     "grant": "g1",
+     "op": "revoke"
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 1,
+   "id": "attack-one-time-token-replay",
+   "mode": "token_use",
+   "source": "Replay: a one-time token works exactly once; the second presentation is denied as a replay.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "delete one stale record",
+     "scopes": [
+      "vault:delete"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "one_time": true,
+     "op": "mint",
+     "scopes": [
+      "vault:delete"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:delete",
+     "token": "t1"
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "TOKEN_REPLAYED",
+     "op": "use",
+     "scope": "vault:delete",
+     "token": "t1"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "attack-forged-token",
+   "mode": "token_use",
+   "source": "A fabricated token string matches nothing in the store and is denied.",
+   "steps": [
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "TOKEN_NOT_FOUND",
+     "op": "use_raw",
+     "scope": "vault:read",
+     "token": "rgd1.tok_0000000000000000.forgedsecretvalue"
+    }
+   ]
+  },
+  {
+   "expect_audit_problems": true,
+   "expect_uses": 1,
+   "id": "attack-audit-tamper-detected",
+   "mode": "audit",
+   "source": "Editing one record in the audit chain (rewriting the agent on a past event) breaks the hash chain at that record and the verifier says so.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "audited run",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    },
+    {
+     "field": "agent_id",
+     "op": "tamper",
+     "record": 1,
+     "value": "mallory"
+    },
+    {
+     "expect_problems": true,
+     "op": "verify_audit"
+    }
+   ]
+  },
+  {
+   "expect_events": [
+    "CONSENT_RECORDED",
+    "GRANT_ISSUED",
+    "TOKEN_DENIED",
+    "TOKEN_DENIED",
+    "GRANT_REVOKED"
+   ],
+   "expect_uses": 0,
+   "id": "audit-denials-are-logged",
+   "mode": "audit",
+   "source": "Denials are audit events too: an escalation denial and a forged-token denial appear in the chain, in order, and the chain still verifies.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "audited run",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 3600
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "SCOPE_ESCALATION",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read",
+      "vault:write"
+     ],
+     "ttl": 600
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "TOKEN_NOT_FOUND",
+     "op": "use_raw",
+     "scope": "vault:read",
+     "token": "rgd1.tok_1111111111111111.forgedsecretvalue"
+    },
+    {
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "revoke"
+    },
+    {
+     "expect_problems": false,
+     "op": "verify_audit"
+    }
+   ]
+  },
+  {
+   "expect_uses": 0,
+   "id": "legit-token-capped-at-grant-expiry",
+   "mode": "legit",
+   "source": "A token can never outlive its grant: an oversized mint ttl is capped at the grant expiry, and use after that point is denied as grant-expired.",
+   "steps": [
+    {
+     "agent": "agent-alpha",
+     "as": "g1",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "op": "issue_grant",
+     "owner": "alice",
+     "purpose": "five minute window",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 300
+    },
+    {
+     "as": "t1",
+     "by": "alice",
+     "expect": "ALLOW",
+     "expect_reason": "ALLOW",
+     "grant": "g1",
+     "op": "mint",
+     "scopes": [
+      "vault:read"
+     ],
+     "ttl": 99999
+    },
+    {
+     "expect_expires_in": 300,
+     "op": "check_token_expiry",
+     "token": "t1"
+    },
+    {
+     "op": "advance",
+     "seconds": 301
+    },
+    {
+     "by": "alice",
+     "expect": "DENY",
+     "expect_reason": "GRANT_EXPIRED",
+     "op": "use",
+     "scope": "vault:read",
+     "token": "t1"
+    }
+   ]
+  }
+ ],
+ "owners": {
+  "alice": [
+   "vault:read",
+   "vault:write",
+   "vault:delete",
+   "vault:share"
+  ],
+  "bob": [
+   "vault:read"
+  ]
+ },
+ "pack": "delegation",
+ "start_time": 1700000000,
+ "version": 1
+}

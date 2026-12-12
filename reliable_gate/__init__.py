@@ -26,6 +26,12 @@ from .codechange import (
     assert_codechange_audit_complete, codechange_audit_record,
     derive_class,
 )
+from .delegation import (
+    DelegationError, DelegationService, Grant, Token,
+    ManualClock, SystemClock,
+    assert_delegation_audit_complete, delegation_audit_record,
+    verify_audit_chain,
+)
 
 __all__ = [
     "ALLOW", "BLOCK", "HOLD",
@@ -47,6 +53,10 @@ __all__ = [
     "make_simulated_claims", "normalize_env", "validate_tool_schema",
     "evaluate_cedar_subset", "evaluate_cedar_subset_text",
     "parse_cedar_subset",
+    "DelegationError", "DelegationService", "Grant", "Token",
+    "ManualClock", "SystemClock",
+    "assert_delegation_audit_complete", "delegation_audit_record",
+    "verify_audit_chain",
 ]
 
 __version__ = "0.2.0"
