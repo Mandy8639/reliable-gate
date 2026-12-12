@@ -409,7 +409,268 @@
   <h3 style="margin:1rem 0 .4rem">Audit excerpt - the hash-chained log of the same run</h3>
   <div id="delegation-audit"></div>
 <script id="delegation-data" type="application/json">
-{}
+{
+  "captured_at": "2026-12-12T18:42:24.680932+00:00",
+  "captured_from": "Local run of reliable_gate.delegation (DelegationService on a ManualClock, in-memory state) via evals/build_delegation_snapshot.py. Every response is a real return value from that code - nothing is hand-written. The surface is a reference implementation: no real identity provider, no OIDC, no real system is touched.",
+  "scorecard": {
+    "delegation_eval": "20/20 (0 false allows)",
+    "unit_tests": "149/149",
+    "audit_records_in_flow": 10,
+    "audit_chain_verifies": true,
+    "caveat": "The delegation eval is frozen, synthetic, and self-authored. It proves the layer implements its own rules - subset grants, attenuation, expiry, revocation, replay refusal, and a tamper-evident audit chain - not production identity security. OIDC is not implemented; see DELEGATION_EVAL.md."
+  },
+  "grants": [
+    {
+      "grant_id": "grt_3691d90522cb3b96",
+      "owner": "alice",
+      "agent": "agent-alpha",
+      "scopes": [
+        "vault:read",
+        "vault:write"
+      ],
+      "purpose": "nightly backup rotation",
+      "status": "REVOKED",
+      "expires_at": 1700003600.0,
+      "consent_receipt": "rcpt_438a4ee47b6b779f"
+    },
+    {
+      "grant_id": "grt_4347539514c9165e",
+      "owner": "alice",
+      "agent": "agent-beta",
+      "scopes": [
+        "vault:read",
+        "vault:share"
+      ],
+      "purpose": "share a report with finance",
+      "status": "ACTIVE",
+      "expires_at": 1700007200.0,
+      "consent_receipt": "rcpt_9b5bc7d82a51e07d"
+    }
+  ],
+  "consent_receipt": {
+    "receipt_id": "rcpt_438a4ee47b6b779f",
+    "owner_id": "alice",
+    "agent_id": "agent-alpha",
+    "scopes": [
+      "vault:read",
+      "vault:write"
+    ],
+    "purpose": "nightly backup rotation",
+    "granted_at": 1700000000.0,
+    "expires_at": 1700003600.0,
+    "one_time": true
+  },
+  "token_lifecycle": [
+    {
+      "title": "Minted at runtime from the grant, attenuated to vault:read only, 10 minute life",
+      "result": {
+        "decision": "ALLOW",
+        "token_id": "tok_63e139b7f63cefcd",
+        "subject": "alice",
+        "actor": "agent-alpha",
+        "scopes": [
+          "vault:read"
+        ],
+        "expires_at": 1700000600.0
+      }
+    },
+    {
+      "title": "Used inside its scope",
+      "result": {
+        "decision": "ALLOW",
+        "reason_code": "ALLOW"
+      }
+    },
+    {
+      "title": "Reached for vault:delete, outside the token",
+      "result": {
+        "decision": "DENY",
+        "reason_code": "SCOPE_NOT_GRANTED"
+      }
+    },
+    {
+      "title": "Mint asking for more than the grant carries",
+      "result": {
+        "decision": "DENY",
+        "reason_code": "SCOPE_ESCALATION"
+      }
+    },
+    {
+      "title": "Owner revokes the grant",
+      "result": {
+        "decision": "ALLOW"
+      }
+    },
+    {
+      "title": "The once-valid token after revocation",
+      "result": {
+        "decision": "DENY",
+        "reason_code": "GRANT_REVOKED"
+      }
+    }
+  ],
+  "audit_excerpt": [
+    {
+      "seq": 0,
+      "ts": 1700000000.0,
+      "type": "CONSENT_RECORDED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": null,
+      "scopes": [
+        "vault:read",
+        "vault:write"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "receipt_id": "rcpt_438a4ee47b6b779f",
+      "hash": "e962dc12683391c7e7aa108b3eb9dee1ec54b1650f41d048f5b4b423b2b13afe"
+    },
+    {
+      "seq": 1,
+      "ts": 1700000000.0,
+      "type": "GRANT_ISSUED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": null,
+      "scopes": [
+        "vault:read",
+        "vault:write"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "e962dc12683391c7e7aa108b3eb9dee1ec54b1650f41d048f5b4b423b2b13afe",
+      "hash": "42bb7a5b3174b2be70172a2e49206adde70b29f5756bd034542123f461fcaf32"
+    },
+    {
+      "seq": 2,
+      "ts": 1700000000.0,
+      "type": "CONSENT_RECORDED",
+      "owner_id": "alice",
+      "agent_id": "agent-beta",
+      "grant_id": "grt_4347539514c9165e",
+      "token_id": null,
+      "scopes": [
+        "vault:read",
+        "vault:share"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "42bb7a5b3174b2be70172a2e49206adde70b29f5756bd034542123f461fcaf32",
+      "receipt_id": "rcpt_9b5bc7d82a51e07d",
+      "hash": "b220a456271b3a74f5bddb5d98449dfdd3833718acf0da2d1a9ff9231cd553f0"
+    },
+    {
+      "seq": 3,
+      "ts": 1700000000.0,
+      "type": "GRANT_ISSUED",
+      "owner_id": "alice",
+      "agent_id": "agent-beta",
+      "grant_id": "grt_4347539514c9165e",
+      "token_id": null,
+      "scopes": [
+        "vault:read",
+        "vault:share"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "b220a456271b3a74f5bddb5d98449dfdd3833718acf0da2d1a9ff9231cd553f0",
+      "hash": "3917ba51666c76682be319e58142805a8abd2fdb1fdece6a5c05a09dc7ff095b"
+    },
+    {
+      "seq": 4,
+      "ts": 1700000000.0,
+      "type": "TOKEN_ISSUED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": "tok_63e139b7f63cefcd",
+      "scopes": [
+        "vault:read"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "3917ba51666c76682be319e58142805a8abd2fdb1fdece6a5c05a09dc7ff095b",
+      "hash": "4b496f03e1fdf88230770378cc2d774cfa02d63fb08b758a23a5b69800f573d8"
+    },
+    {
+      "seq": 5,
+      "ts": 1700000000.0,
+      "type": "TOKEN_USED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": "tok_63e139b7f63cefcd",
+      "scopes": [
+        "vault:read"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "4b496f03e1fdf88230770378cc2d774cfa02d63fb08b758a23a5b69800f573d8",
+      "required_scope": "vault:read",
+      "hash": "15ccf9440e79adc7700862b4f8ade611da4762ae0e283116a8880f8c5392e2af"
+    },
+    {
+      "seq": 6,
+      "ts": 1700000000.0,
+      "type": "TOKEN_DENIED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": "tok_63e139b7f63cefcd",
+      "scopes": [
+        "vault:read"
+      ],
+      "reason_code": "SCOPE_NOT_GRANTED",
+      "prev_hash": "15ccf9440e79adc7700862b4f8ade611da4762ae0e283116a8880f8c5392e2af",
+      "hash": "d5b408fedc2d438a12b5093298f9127236f071d7e82209b3a14addca7224f5f2"
+    },
+    {
+      "seq": 7,
+      "ts": 1700000000.0,
+      "type": "TOKEN_DENIED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": null,
+      "scopes": [
+        "vault:delete",
+        "vault:read"
+      ],
+      "reason_code": "SCOPE_ESCALATION",
+      "prev_hash": "d5b408fedc2d438a12b5093298f9127236f071d7e82209b3a14addca7224f5f2",
+      "hash": "2e4a0d73d2b427ea2ae4edb73bbc717a4fd75114d1eb2d5e760bec19f98c2cde"
+    },
+    {
+      "seq": 8,
+      "ts": 1700000000.0,
+      "type": "GRANT_REVOKED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": null,
+      "scopes": [
+        "vault:read",
+        "vault:write"
+      ],
+      "reason_code": "ALLOW",
+      "prev_hash": "2e4a0d73d2b427ea2ae4edb73bbc717a4fd75114d1eb2d5e760bec19f98c2cde",
+      "hash": "575b534e5f2de8bcf05c249fb2ea025ffd39fcfe82987eeb66b12e3cd5425087"
+    },
+    {
+      "seq": 9,
+      "ts": 1700000000.0,
+      "type": "TOKEN_DENIED",
+      "owner_id": "alice",
+      "agent_id": "agent-alpha",
+      "grant_id": "grt_3691d90522cb3b96",
+      "token_id": "tok_63e139b7f63cefcd",
+      "scopes": [
+        "vault:read"
+      ],
+      "reason_code": "GRANT_REVOKED",
+      "prev_hash": "575b534e5f2de8bcf05c249fb2ea025ffd39fcfe82987eeb66b12e3cd5425087",
+      "hash": "af1f3ab22bdc23fbf22c21667e9605b9454bf526e8d94da8540ccec30397fccf"
+    }
+  ]
+}
 </script>
 <script>
   const dgdata = JSON.parse(document.getElementById('delegation-data').textContent);
