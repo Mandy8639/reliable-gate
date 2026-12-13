@@ -230,6 +230,15 @@ HOLD into an ALLOW. It can **never** override a BLOCK rule.
 
 ## Architecture, decisions, performance
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.svg">
+  <img alt="Reliable Gate architecture: an AI agent proposes a tool call, the MCP server passes the resolved ToolCall to the deterministic gate core, which ALLOWs it to the executor, HOLDs it in the hold store for a human approve/decline and an at-most-once resume, or BLOCKs it outright; vault and audit log sit alongside" src="docs/architecture-light.svg">
+</picture>
+
+- [Interactive architecture diagram](https://mandy8639.github.io/reliable-gate/architecture.html)
+  — the picture above, explorable in the browser (offline, no server).
+  Source: [`docs/architecture.json`](docs/architecture.json), rendered
+  with Archify and checked against [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — components, the
   ALLOW / HOLD / BLOCK flow diagram, and where state lives.
 - [`adr/`](adr/) — decision records: deterministic rules over an LLM
