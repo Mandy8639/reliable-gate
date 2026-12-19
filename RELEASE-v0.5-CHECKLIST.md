@@ -237,4 +237,8 @@ Only after production runs v0.5 and the policy pages are live.
   approval) in neutral wording. Expected results are unchanged and were
   re-checked against the v0.5 code. Positive cases, starter prompts,
   version 0.5.0 and URLs are unchanged; the zip was rebuilt.
-  - [ ] 👤 Re-test N1–N3 verbatim in ChatGPT against production.
+  - [x] 👤 Re-test N1–N3 verbatim in ChatGPT against production.
+        *(Dec 19: all 8 cases passed in ChatGPT on production, signed in
+        as the reviewer; the reworded negatives were visible in chat.
+        Server confirms N2 hold 40c9db81b673dd2d DECLINED and N3 hold
+        59b96396e40918ab HELD, both reviewer-owned with 0 executions.)*
