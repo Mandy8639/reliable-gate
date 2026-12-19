@@ -3,6 +3,32 @@
 Everything in this repo is prepped and locally verified. This runbook
 is the remaining path to `https://mcp.manideepgouraram.com/mcp`.
 
+> **v0.5 note (multi-user accounts, read before deploying v0.5):**
+> v0.5 adds self-serve sign-up, a permanent reviewer account, and
+> persistent OAuth clients and tokens (ADR-0006).
+>
+> 1. 👤 **Reviewer secrets (Mani only):**
+>    ```bash
+>    fly secrets set RELIABLE_GATE_REVIEWER_USERNAME=<reviewer username> \
+>                    RELIABLE_GATE_REVIEWER_PASSWORD=<reviewer password>
+>    ```
+>    The account and its three sample records in `review-demo` are
+>    created on the next start. Keep it permanently; directory
+>    reviewers re-test later. Give these credentials only to
+>    reviewers, in each directory's private review-details field.
+> 2. 🤖 `fly.toml` already sets `RELIABLE_GATE_ACCOUNTS_PATH =
+>    /data/accounts.sqlite3` on the existing volume.
+> 3. ⚠️ **The first v0.5 deploy still signs everyone out once**: v0.4
+>    held clients and tokens in memory, so they cannot carry over.
+>    From v0.5 on, restarts and deploys keep connections.
+> 4. Rehearse on a throwaway Fly app first (`fly.staging.toml`), and
+>    never deploy to production while a directory review is active
+>    without telling the reviewer first.
+> 5. Publish the privacy and terms pages (docs/) on the same day as
+>    the production deploy, replacing `[publish date]`.
+> 6. Full production sequence (Anthropic email, deploy, OpenAI
+>    submission): `RELEASE-v0.5-CHECKLIST.md` at the repo root.
+
 > **v0.4 note (OAuth sign-in — read before deploying v0.4):**
 > Anthropic's directory review requires sign-in, and v0.4 adds it.
 > Three things must be in place at deploy time, or the server starts

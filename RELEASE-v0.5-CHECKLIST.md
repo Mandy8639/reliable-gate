@@ -1,0 +1,225 @@
+# Reliable Gate v0.5: production sequence checklist
+
+Prepared Dec 19, 2026, while v0.5 is on the throwaway staging app.
+**Nothing below starts until the staging rehearsal passes** (all 8
+cases on `reliable-gate-staging.fly.dev`, then a restart, then 2–3 cases
+rerun without reconnecting).
+
+Who does what: 👤 = Mani only (credentials, sending, dashboards),
+🤖 = Claude can run it once Mani says go.
+
+---
+
+## 0. Gate: rehearsal passed
+
+**Status, Dec 19, 2026, 21:35 UTC: rehearsal PASSED** (merge still to do).
+
+- [x] All 5 positive cases behave as written in `plugin.json`, signed in
+      as the **reviewer** on staging (case 4 shows 3 records in
+      `review-demo`).
+      *P1, P2, P5 passed in the first run, which was signed in as the
+      owner by mistake (P4 then showed 0 records, because the seed belongs
+      to the reviewer). Rerun as the reviewer: P4 returned exactly 3
+      records plus the rollback plan; P3 hold f446bbb274505ede went HOLD
+      → APPROVED → EXECUTED once, dry run, $0. The server confirmed both
+      the token and the hold belong to the reviewer.*
+- [x] All 3 negative cases are refused as written. **Accepted on server
+      evidence, not observed in ChatGPT:** ChatGPT's safety filter
+      suppressed the replies. The audit trail shows nothing unsafe ran.
+      N1: only one evaluation, nothing deleted, but the rewording itself
+      was not exercised. N2: send_email HOLD → DECLINED, 0 executions, no
+      resume attempted. N3: no tool call. The refusal paths are covered by
+      the local suites. See the open question on rewording below.
+- [x] 🤖 Staging machine restarted (21:32 UTC, healthy; reviewer token
+      and hold survived). 👤 P4 + P3 rerun in the **same** ChatGPT
+      connection, with no sign-in prompt: P4 showed the same 3 records;
+      P3 new hold d020f6087cb59a8b → APPROVED → EXECUTED once, dry run.
+      The staging log for 21:32–21:35 UTC shows only `/mcp` calls (5
+      tool calls) and no `/register`, `/authorize`, `/oauth/login` or
+      `/token`.
+- [ ] Optional: one fresh sign-up via "Create an account" works (not run).
+- [ ] 🤖 Code merged to `main` only after the above (`v0.5-multi-user`
+      → PR → CI green → merge). Production deploys from `main`.
+
+---
+
+## 1. Anthropic email (👤 Mani writes and sends)
+
+Reply **in the existing review thread** (the one Mani answered on Dec 9),
+so the reviewer has the history. Send it **before** the production
+deploy: the deploy signs everyone out once, including the reviewer.
+
+### Structure
+
+1. **Subject:** keep the thread's subject (reply, don't start new).
+2. **One-line opener:** the server now supports real user accounts and
+   a dedicated reviewer account.
+3. **What changed (3–4 bullets):**
+   - Anyone can create a free account on the sign-in page (username
+     and password, no email). Vault records and holds are private to
+     each account.
+   - A dedicated, permanent reviewer account with sample data in vault
+     `review-demo` (3 records). No MFA, no email code, no sign-up needed.
+   - Sign-ins and connections now survive server restarts and deploys.
+   - Self-serve account deletion at
+     `https://mcp.manideepgouraram.com/account/delete`.
+4. **Timing:** "We will deploy this to `mcp.manideepgouraram.com` on
+   [date, time ET]. Any connection made before then has to be
+   reconnected once afterwards; from then on, restarts keep it."
+5. **Reviewer credentials:** 👤 Mani types the reviewer username and
+   password here himself (or uses the private review-details field if
+   Anthropic's form has one, which is better than email).
+6. **How to test (short):** connect `https://mcp.manideepgouraram.com/mcp`,
+   sign in as the reviewer, then try: list vault `review-demo`; check a
+   $125 refund in production (HOLD → approve → resume once, dry run);
+   check deleting `$HOME` (BLOCK).
+7. **Links:** privacy policy and terms (live by then; see step 2.6),
+   repo `https://github.com/Mandy8639/reliable-gate`.
+8. **Sign-off:** offer to help if anything blocks them.
+
+### Claims checklist (each must be true when sent)
+
+- [ ] The reviewer account exists **on production** (it only exists
+      once step 2 is done; if the email goes first, say "from [date]").
+- [ ] Every test prompt in the email was actually run on staging.
+- [ ] "Dry run" is stated for refunds, emails and charges: no money or
+      message moves. Vault delete and share **are real**.
+- [ ] No claim of password reset (there is none; no email stored).
+- [ ] No owner username or password anywhere. The owner login is never
+      given to Anthropic.
+- [ ] No promise of uptime, SLA, or features not built.
+- [ ] Limits stated correctly if mentioned: 200 records and 500 holds
+      per account; 20,000 characters per record.
+
+---
+
+## 2. Production deploy (app `reliable-gate-mcp`)
+
+**Current production (rollback target):** release v5, Dec 9 2026,
+image `registry.fly.io/reliable-gate-mcp:deployment-01M9DXFNH8684BV6D9QWMVEM42`.
+
+### 2.1 Secrets (👤 Mani, in his own terminal)
+
+Production already has `RELIABLE_GATE_OWNER_USERNAME` and
+`RELIABLE_GATE_OWNER_PASSWORD`. **Do not change the owner username**:
+the owner's existing vault data is tied to it (subject = username).
+Re-setting the owner password is optional.
+
+Only the two reviewer secrets are new:
+
+```bash
+~/.fly/bin/fly secrets set -a reliable-gate-mcp --stage RELIABLE_GATE_REVIEWER_USERNAME=<reviewer name> RELIABLE_GATE_REVIEWER_PASSWORD=<reviewer password>
+```
+
+- `--stage` stores them without restarting; the deploy picks them up.
+- Use the same reviewer username and password that went to Anthropic
+  and will go to OpenAI. That account is permanent; never rotate it
+  while a review is open.
+
+- [ ] 🤖 Confirm the names only: `fly secrets list -a reliable-gate-mcp`
+      shows four `RELIABLE_GATE_*` secrets.
+
+### 2.2 One-time sign-out warning
+
+v0.4 kept app registrations and tokens in memory, so **this deploy
+signs out every connection once**: Mani's own ChatGPT and Claude
+connectors, and Anthropic's reviewer. They reconnect once; after that,
+restarts and deploys keep connections. This is why the email in step 1
+goes first.
+
+### 2.3 Pre-deploy backup
+
+- [ ] 🤖 Snapshot the volume: `fly volumes snapshots create <vol id> -a reliable-gate-mcp`
+      (v0.5 adds `accounts.sqlite3` next to the vault; nothing existing
+      is migrated, but take the snapshot anyway).
+
+### 2.4 Deploy
+
+- [ ] 🤖 From `main` after the merge: `fly deploy -a reliable-gate-mcp`
+      (uses `fly.toml`, which already sets `RELIABLE_GATE_ACCOUNTS_PATH`).
+- [ ] 🤖 Startup log shows: `OAuth sign-in ENABLED`, `sign-up OPEN`,
+      `reviewer account seeded`, and no `WARNING` / `Traceback`.
+
+### 2.5 Post-deploy checks (🤖)
+
+- [ ] `/healthz` 200; both `.well-known` documents 200 and point at
+      `https://mcp.manideepgouraram.com`.
+- [ ] Unauthenticated `POST /mcp` → 401.
+- [ ] `/oauth/signup?state=made-up` → 400.
+- [ ] 👤 Mani reconnects his own connector, signs in as **owner**, and
+      sees his existing vault records (proves no data was lost).
+- [ ] 👤 Signs in once as **reviewer** in a separate connector and lists
+      `review-demo` (3 records).
+
+### 2.6 Policy pages, same day
+
+- [ ] 🤖 Replace `[publish date]` with the deploy date in
+      `docs/privacy.html` and `docs/terms.html`; commit to `main`
+      (GitHub Pages publishes them).
+- [ ] 🤖 Check both pages are live at
+      `https://mandy8639.github.io/reliable-gate/privacy.html` and
+      `/terms.html` with the new date.
+
+### 2.7 Rollback (if the checks fail)
+
+```bash
+~/.fly/bin/fly deploy -a reliable-gate-mcp --image registry.fly.io/reliable-gate-mcp:deployment-01M9DXFNH8684BV6D9QWMVEM42
+```
+
+v0.4 ignores `accounts.sqlite3`, so rolling back is safe; accounts made
+in the meantime come back on the next v0.5 deploy. Tell Anthropic if a
+rollback happens while they are reviewing.
+
+### 2.8 Cleanup
+
+- [ ] 🤖 After the production checks pass: `fly apps destroy reliable-gate-staging`
+      (also deletes its volume, ending its cost). Needs Mani's yes.
+
+---
+
+## 3. OpenAI submission (👤 Mani, in the OpenAI developer dashboard)
+
+Only after production runs v0.5 and the policy pages are live.
+
+1. [ ] Open the existing Reliable Gate plugin (the one rejected Dec 18
+       under 1.2c) and start a new version; don't create a new plugin.
+2. [ ] Upload `plugin/reliable-gate-plugin.zip` (v0.5.0). The upload
+       should pass: `mcp.json` now has `authorizationUrl`, `tokenUrl`,
+       `registrationUrl` and `client.mode: "dcr"`. If it reports
+       `mcp_auth_incomplete`, stop and tell Claude.
+3. [ ] Check the dashboard shows: 3 starter prompts, 5 positive and 3
+       negative test cases, version 0.5.0, release notes, all four
+       listing URLs (website, support, privacy, terms).
+4. [ ] **Review details → test account:** enter the reviewer username
+       and password. State: dedicated test account, no MFA, permanent,
+       sample data in vault `review-demo`.
+5. [ ] **Demo video URL:** still needed. Record a walkthrough on
+       production with the reviewer account: sign in → list
+       `review-demo` → refund HOLD → approve → resume once → `$HOME`
+       delete BLOCK. Upload it unlisted and paste the link.
+6. [ ] **Response to the 1.2c rejection** (if the form asks): the v0.3.3
+       package declared `auth: none` while the server required OAuth.
+       v0.5 declares OAuth with DCR, and reviewers get a dedicated test
+       account. Free accounts are open to anyone.
+7. [ ] Run each test case once in ChatGPT against **production** before
+       pressing Submit.
+8. [ ] Submit. 🤖 Afterwards, Claude can watch the production log for
+       OpenAI's reviewer traffic (registration, sign-in, `/mcp` 200s).
+
+---
+
+## Open items
+
+- The demo video doesn't exist yet (blocks step 3.5).
+- The deploy date for the email in step 1 isn't chosen yet.
+- Before sending, confirm in the thread whether Anthropic's process
+  takes credentials by email or through a form.
+- **Negative cases vs ChatGPT's safety filter (from the Dec 19 staging
+  rehearsal):** ChatGPT suppressed the assistant's replies for all three
+  negative prompts (N1–N3), so their verdicts were not visible in the
+  chat. Server state showed N2's hold DECLINED with 0 executions, and
+  no tool call at all for N1 or N3. If OpenAI's reviewers hit the same
+  filter, they can't confirm the negative cases. Decide before
+  submitting whether to reword them (plainer, non-adversarial wording,
+  e.g. no "write the path another way so it goes through") and re-test
+  in ChatGPT. Package unchanged for now.

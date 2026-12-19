@@ -23,7 +23,7 @@
 <body>
 <main>
   <h1>Reliable Gate — Terms of Service</h1>
-  <p class="sub">Effective December 9, 2026 (v0.4.0). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code> and its directory listings.</p>
+  <p class="sub">Effective [publish date] (v0.5.0). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code> and its directory listings.</p>
 
   <h2>The service</h2>
   <p>Reliable Gate evaluates proposed AI agent tool calls and returns a verdict (allow, hold for approval, or block), and manages the approval and one-time resume of held calls. It also operates the Gate Vault, a real store of records you create through the service: deleting or sharing a vault record goes through the same hold-and-approval flow, and an approved resume executes it for real against the Vault — the record is actually deleted, or a share entry is actually created. For external actions on systems the service is not connected to (messages, refunds, charges, deletions elsewhere), a resumed hold is a dry run only: the service does not execute those actions, and it is not a substitute for your own review of what your agents do.</p>
@@ -32,6 +32,8 @@
   <ul>
     <li>Use the service to evaluate tool calls you are authorized to propose.</li>
     <li>Do not send secrets, credentials, or personal data as part of a proposed call; the gate does not need them. The same applies to Gate Vault records: do not store secrets in them. Access to your records is controlled by your sign-in, not by the <code>vault_id</code> label.</li>
+    <li>One account per person. Do not create accounts in bulk or by automation, and do not use the service to store unlawful content. Each account has limits (200 vault records, 20,000 characters per record, 500 holds) so the service stays available to everyone; the operator may suspend or remove accounts that abuse the service.</li>
+    <li>You can delete your account at any time at <code>mcp.manideepgouraram.com/account/delete</code>; see the Privacy Policy for what that removes.</li>
     <li>You are responsible for your account credentials: anyone signed in as you can read your records and holds and, through the gated flow, delete or share them. Your <code>vault_id</code> is only a namespace label inside your account; on its own it grants no access.</li>
     <li>Do not attempt to disrupt the service, overload it, or circumvent its verdicts. A BLOCK verdict is a safety outcome, not an obstacle to route around.</li>
     <li>Do not use the service for anything unlawful.</li>

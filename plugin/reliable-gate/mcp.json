@@ -6,7 +6,15 @@
       "url": "https://mcp.manideepgouraram.com/mcp",
       "extensions": {
         "com.openai": {
-          "auth": { "type": "oauth" }
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://mcp.manideepgouraram.com/authorize",
+            "tokenUrl": "https://mcp.manideepgouraram.com/token",
+            "registrationUrl": "https://mcp.manideepgouraram.com/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
         }
       }
     }

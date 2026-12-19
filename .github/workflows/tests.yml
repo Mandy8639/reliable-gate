@@ -72,6 +72,9 @@ jobs:
       - name: OAuth sign-in + ownership (v0.4)
         run: python mcp/test_auth.py
 
+      - name: Multi-user accounts, sign-up, persistence (v0.5)
+        run: python mcp/test_multiuser.py
+
       # AppSec Pack: the Semgrep ruleset must actually execute.
       # The runner asserts the clean fixtures produce zero
       # findings and every rule fires on the seeded-bad fixtures.

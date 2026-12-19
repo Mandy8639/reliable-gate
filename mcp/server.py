@@ -1,4 +1,4 @@
-"""Reliable Gate — MCP server (v0.3, Gate Vault).
+"""Reliable Gate — MCP server (v0.5, multi-user accounts).
 
 Exposes the existing, untouched Reliable Gate library
 (``reliable_gate/``) as a remote MCP server over Streamable HTTP,
@@ -57,6 +57,17 @@ configured the server runs in a local-dev mode under one implicit
 subject and says so loudly at startup; that mode is for local
 testing only and must never be deployed.
 
+v0.5: multi-user accounts (ADR-0006). Anyone can create an account
+from the sign-in page (``/oauth/signup``, reachable only inside a live
+authorization request); passwords are stored as scrypt hashes in
+``mcp/accounts.py``. The owner keeps subject == username (no data
+migration); an optional reviewer account is seeded from secrets with
+sample vault data. Registered OAuth clients and tokens now persist,
+so restarts keep connections. Holds are salted per owner so identical
+calls from different users never share a hold. Rate limits, per-user
+quotas, self-serve deletion (``/account/delete``), and a request log
+with the real client IP complete it.
+
 HOLD mapping for vault tools (design note): the core gate's known-
 tool set is frozen (an unknown tool is BLOCKed by R1), and the core
 stays untouched, so vault verdicts are produced in this server
@@ -101,6 +112,12 @@ Configuration (environment variables, local-dev defaults):
                                OAuth; if either is unset the server
                                runs in local-dev mode with NO sign-in.
 
+- ``RELIABLE_GATE_ACCOUNTS_PATH`` default ``mcp/data/accounts.sqlite3``
+- ``RELIABLE_GATE_REVIEWER_USERNAME`` / ``RELIABLE_GATE_REVIEWER_PASSWORD``
+                               optional permanent reviewer account
+- ``RELIABLE_GATE_SIGNUP_ENABLED`` default ``1``; ``0`` closes sign-up
+- ``RELIABLE_GATE_MAX_USERS``  default ``1000`` self-serve accounts
+
 Also serves ``GET /healthz`` (plain ``{"status": "ok"}`` JSON) for the
 host's HTTP health checks; the MCP endpoint itself stays at ``/mcp``.
 
@@ -110,6 +127,7 @@ resumed — once — after it, and vault records survive restarts.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -124,6 +142,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
 from typing import Annotated  # noqa: E402
+
+import anyio  # noqa: E402
 
 from pydantic import Field  # noqa: E402
 
@@ -147,6 +167,7 @@ from reliable_gate.audit import FakeToolExecutor, append_audit, audit_record  # 
 from reliable_gate.gate import (  # noqa: E402
     BULK_BLOCK_THRESHOLD, BULK_HOLD_THRESHOLD, KNOWN_TOOLS,
 )
+from accounts import AccountError, AccountStore, RateLimiter  # noqa: E402
 from auth_provider import GateOAuthProvider  # noqa: E402
 from ownership import HoldOwners  # noqa: E402
 from vault import DispatchExecutor, VaultError, VaultStore  # noqa: E402
@@ -179,7 +200,26 @@ AUTH_ENABLED = bool(OWNER_USERNAME and OWNER_PASSWORD)
 # implicit subject, so ownership checks still execute end to end.
 DEV_SUBJECT = "local-dev"
 
-SERVER_VERSION = "0.4.0"
+# v0.5 multi-user (ADR-0006). Accounts, registered OAuth clients and
+# tokens persist in their own SQLite file on the same volume.
+ACCOUNTS_PATH = os.environ.get(
+    "RELIABLE_GATE_ACCOUNTS_PATH", str(HERE / "data" / "accounts.sqlite3"))
+# The directory-review test account: seeded from host secrets, kept
+# permanently (reviewers re-test later), never deletable via the
+# self-serve page. Optional: unset means no reviewer account.
+REVIEWER_USERNAME = os.environ.get("RELIABLE_GATE_REVIEWER_USERNAME", "")
+REVIEWER_PASSWORD = os.environ.get("RELIABLE_GATE_REVIEWER_PASSWORD", "")
+REVIEWER_DEMO_VAULT = "review-demo"
+SIGNUP_ENABLED = os.environ.get(
+    "RELIABLE_GATE_SIGNUP_ENABLED", "1").strip() not in ("0", "false", "")
+MAX_USERS = int(os.environ.get("RELIABLE_GATE_MAX_USERS", "1000"))
+# Per-user quotas: the volume is 1 GB and sign-up is open.
+MAX_RECORDS_PER_USER = 200
+MAX_TITLE_CHARS = 200
+MAX_CONTENT_CHARS = 20_000
+MAX_HOLDS_PER_USER = 500
+
+SERVER_VERSION = "0.5.0"
 
 # The server's default allowlist — deliberately narrow, and identical
 # to the one the frozen eval runs under (evals/run_eval.py), so MCP
@@ -205,12 +245,29 @@ _lock = threading.Lock()  # single-instance: serialise state changes
 # ---------------------------------------------------------------------------
 _auth_provider: GateOAuthProvider | None = None
 _auth_settings: AuthSettings | None = None
+_accounts: AccountStore | None = None
+REVIEWER_SUBJECT: str | None = None
 if AUTH_ENABLED:
+    _accounts = AccountStore(ACCOUNTS_PATH)
+    _accounts.purge_expired()
+    # The owner keeps subject == username, exactly as v0.4 stamped
+    # the owner's records and holds, so nothing needs migrating.
+    _accounts.seed_user(OWNER_USERNAME, OWNER_PASSWORD,
+                        subject=OWNER_USERNAME, kind="owner")
+    if REVIEWER_USERNAME and REVIEWER_PASSWORD:
+        try:
+            _accounts.seed_user(
+                REVIEWER_USERNAME, REVIEWER_PASSWORD,
+                subject="rv_" + REVIEWER_USERNAME.lower(), kind="reviewer")
+            REVIEWER_SUBJECT = "rv_" + REVIEWER_USERNAME.lower()
+        except AccountError as exc:
+            # Never take the server down over the optional account.
+            print(f"WARNING: reviewer account not seeded: {exc}",
+                  file=sys.stderr)
     _auth_provider = GateOAuthProvider(
         issuer_url=PUBLIC_URL,
         resource_url=f"{PUBLIC_URL}/mcp",
-        owner_username=OWNER_USERNAME,
-        owner_password=OWNER_PASSWORD,
+        accounts=_accounts,
     )
     _auth_settings = AuthSettings(
         issuer_url=PUBLIC_URL,
@@ -238,6 +295,58 @@ if os.path.exists(HOLDS_PATH):
     except (OSError, ValueError, KeyError):
         _existing_hold_ids = []
 _owners.claim_unowned(_existing_hold_ids, _EFFECTIVE_SUBJECT)
+
+# Reviewer sample data: directory review asks for a fully featured
+# demo account with sample data. Seeded once, only into an empty
+# account, so whatever a reviewer does later is left alone.
+if REVIEWER_SUBJECT and _vault.count_records(owner=REVIEWER_SUBJECT) == 0:
+    for _title, _content in (
+            ("Q4 vendor contract notes",
+             "Renewal due Jan 15. Legal approved clause 7 changes."),
+            ("Staging DB rollback plan",
+             "Snapshot nightly at 02:00 UTC; restore drill passed Dec 1."),
+            ("Customer escalation: order #1042",
+             "Refund requested for a duplicate charge; waiting on "
+             "finance approval.")):
+        _vault.create_record(REVIEWER_DEMO_VAULT, _title, _content,
+                             owner=REVIEWER_SUBJECT)
+
+TERMINAL_HOLD_STATES = ("EXECUTED", "DECLINED")
+
+
+def _create_owned_hold(call: ToolCall, decision: Decision, subject: str):
+    """Create (or reuse) this subject's hold for a HOLD verdict.
+
+    The core HoldStore keys holds by a content hash of the call, so
+    in a multi-user server two users evaluating the identical call
+    would share one hold, and the second could never approve it; and
+    a user re-running a call they already executed would get back the
+    EXECUTED hold instead of a fresh one. The core stays frozen, so
+    the server layer salts the stored call's context with a digest of
+    the owner (and, once a hold is finished, a sequence number). The
+    verdict was already decided on the caller's real context; the
+    salt only changes which hold record is used.
+
+    A still-pending hold (HELD / APPROVED / stuck EXECUTING) for the
+    same call and owner is returned as-is, so re-evaluating stays
+    idempotent and a stuck EXECUTING hold is never bypassed."""
+    owner_tag = hashlib.sha256(subject.encode()).hexdigest()[:16]
+    for seq in range(10_000):
+        context = dict(call.context)
+        context["_rg_owner"] = owner_tag
+        if seq:
+            context["_rg_seq"] = seq
+        salted = ToolCall(tool=call.tool, args=call.args, env=call.env,
+                          context=context)
+        hold = _holds.create(salted, decision)
+        owner = _owners.get(hold.hold_id)
+        if owner not in (None, subject):
+            continue  # cannot happen short of a hash collision
+        if hold.status in TERMINAL_HOLD_STATES:
+            continue
+        _owners.set(hold.hold_id, subject)
+        return hold
+    raise HoldError("Too many holds for this exact call; nothing held.")
 
 
 def _current_subject() -> str | None:
@@ -397,68 +506,309 @@ async def healthz(request: Request) -> JSONResponse:
 # ---------------------------------------------------------------------------
 # Sign-in page for the OAuth authorization flow (v0.4)
 # ---------------------------------------------------------------------------
-_LOGIN_PAGE = """\
+# Pages share one minimal, accessible layout. Every value placed into
+# HTML goes through html.escape.
+_PAGE = """\
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8">
-<title>Sign in - Reliable Gate</title></head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} - Reliable Gate</title>
+<style>
+body{{font-family:system-ui,-apple-system,sans-serif;max-width:28rem;
+margin:3rem auto;padding:0 1rem;color:#0f172a;line-height:1.5}}
+label{{display:block;margin:.75rem 0 .25rem;font-weight:600}}
+input[type=text],input[type=password]{{width:100%;padding:.5rem;
+box-sizing:border-box;font-size:1rem}}
+button{{margin-top:1rem;padding:.6rem 1rem;font-size:1rem}}
+[role=alert]{{color:#b91c1c}} .muted{{color:#475569;font-size:.9rem}}
+</style></head>
 <body>
 <h1>Reliable Gate</h1>
-<p>Sign in to authorize this connection. Your vault records and
-holds are tied to this account.</p>
-{error}
-<form method="post" action="/oauth/login">
-<input type="hidden" name="state" value="{state}">
-<p><label>Username <input name="username" autocomplete="username"
-required></label></p>
-<p><label>Password <input name="password" type="password"
-autocomplete="current-password" required></label></p>
-<p><button type="submit">Sign in and authorize</button></p>
-</form>
+{body}
+<p class="muted"><a href="{site}/privacy.html">Privacy</a> ·
+<a href="{site}/terms.html">Terms</a></p>
 </body>
 </html>
 """
+_SITE_URL = "https://mandy8639.github.io/reliable-gate"
 
 
-def _login_page(state: str, error: str = "") -> HTMLResponse:
-    error_html = (f'<p role="alert">{html.escape(error)}</p>'
-                  if error else "")
-    return HTMLResponse(_LOGIN_PAGE.format(
-        error=error_html, state=html.escape(state, quote=True)))
+def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
+    return HTMLResponse(_PAGE.format(title=html.escape(title), body=body,
+                                     site=_SITE_URL),
+                        status_code=status_code)
+
+
+def _alert(message: str) -> str:
+    return f'<p role="alert">{html.escape(message)}</p>' if message else ""
+
+
+def _client_ip(request: Request) -> str:
+    # Fly's proxy sets Fly-Client-IP to the real client address.
+    return (request.headers.get("fly-client-ip")
+            or (request.client.host if request.client else "unknown"))
+
+
+# Rate limits (single instance, in memory; see accounts.RateLimiter).
+_login_ip_limit = RateLimiter(limit=20, window_seconds=15 * 60)
+_login_user_limit = RateLimiter(limit=10, window_seconds=15 * 60)
+_signup_ip_limit = RateLimiter(limit=10, window_seconds=3600)
+_signup_global_limit = RateLimiter(limit=200, window_seconds=24 * 3600)
+_RATE_LIMITED = ("Too many attempts. Wait a few minutes and try again.")
+
+# Password hashing (scrypt) is CPU-bound, ~16 MiB per hash, and slow
+# by design. Run it off the event loop so MCP traffic never stalls
+# behind a sign-in, and cap concurrency so a burst of sign-ins cannot
+# exhaust the 256 MB machine's memory. Created lazily: an anyio
+# limiter needs a running event loop.
+_HASH_CONCURRENCY = 4
+_hash_limiter = None
+
+
+async def _hash_work(fn, *args):
+    global _hash_limiter
+    if _hash_limiter is None:
+        _hash_limiter = anyio.CapacityLimiter(_HASH_CONCURRENCY)
+    return await anyio.to_thread.run_sync(
+        lambda: fn(*args), limiter=_hash_limiter)
+
+
+def _login_body(state: str, error: str = "") -> str:
+    signup = ""
+    if SIGNUP_ENABLED:
+        signup = (f'<p>New here? <a href="/oauth/signup?state='
+                  f'{html.escape(state, quote=True)}">Create an '
+                  "account</a>.</p>")
+    return f"""\
+<p>Sign in to authorize this connection. Your vault records and
+holds are tied to your account.</p>
+{_alert(error)}
+<form method="post" action="/oauth/login">
+<input type="hidden" name="state" value="{html.escape(state, quote=True)}">
+<label for="username">Username</label>
+<input id="username" type="text" name="username" autocomplete="username"
+required>
+<label for="password">Password</label>
+<input id="password" type="password" name="password"
+autocomplete="current-password" required>
+<button type="submit">Sign in and authorize</button>
+</form>
+{signup}"""
+
+
+def _no_pending_request() -> HTMLResponse:
+    return _page("Start from your app", (
+        "<p>This sign-in link has expired or was not started by an "
+        "app. Go back to the app you are connecting (for example "
+        "ChatGPT or Claude) and press Connect again.</p>"),
+        status_code=400)
 
 
 @mcp.custom_route("/oauth/login", methods=["GET"])
 async def oauth_login_page(request: Request) -> HTMLResponse:
     """The sign-in form the /authorize step redirects the browser to."""
     if _auth_provider is None:
-        return HTMLResponse(
-            "<h1>Reliable Gate</h1><p>Sign-in is not enabled on "
-            "this server.</p>", status_code=404)
-    return _login_page(request.query_params.get("state", ""))
+        return _page("Sign-in disabled", "<p>Sign-in is not enabled on "
+                     "this server.</p>", status_code=404)
+    state = request.query_params.get("state", "")
+    if not _auth_provider.pending_state_valid(state):
+        return _no_pending_request()
+    return _page("Sign in", _login_body(state))
 
 
 @mcp.custom_route("/oauth/login", methods=["POST"])
 async def oauth_login_submit(request: Request):
-    """Verify the owner credentials; on success, complete the
+    """Verify account credentials; on success, complete the
     authorization and redirect back to the client with a code."""
     if _auth_provider is None:
         return PlainTextResponse("Sign-in is not enabled on this "
                                  "server.", status_code=404)
     form = await request.form()
     state = str(form.get("state", ""))
-    redirect_url = _auth_provider.complete_login(
-        state, str(form.get("username", "")),
+    username = str(form.get("username", "")).strip()
+    ip = _client_ip(request)
+    user_key = username.lower()
+    if _login_ip_limit.blocked(ip) or _login_user_limit.blocked(user_key):
+        return _page("Sign in", _login_body(state, _RATE_LIMITED),
+                     status_code=429)
+    redirect_url = await _hash_work(
+        _auth_provider.complete_login, state, username,
         str(form.get("password", "")))
     if redirect_url is None:
-        # One generic error for a bad state and bad credentials
-        # alike; the pending authorization is left in place so the
-        # owner can retry a mistyped password.
-        page = _login_page(
+        _login_ip_limit.hit(ip)
+        _login_user_limit.hit(user_key)
+        if not _auth_provider.pending_state_valid(state):
+            return _no_pending_request()
+        # One generic error for unknown users and bad passwords; the
+        # pending authorization stays so a mistyped password can be
+        # retried.
+        return _page("Sign in", _login_body(
             state, "Sign-in failed. Check the username and password "
-                   "and try again.")
-        page.status_code = 401
-        return page
+                   "and try again."), status_code=401)
     return RedirectResponse(redirect_url, status_code=302)
+
+
+def _signup_body(state: str, error: str = "", username: str = "") -> str:
+    return f"""\
+<p>Create a Reliable Gate account. Your vault records and holds will
+be private to this account.</p>
+{_alert(error)}
+<form method="post" action="/oauth/signup">
+<input type="hidden" name="state" value="{html.escape(state, quote=True)}">
+<label for="username">Username</label>
+<input id="username" type="text" name="username" autocomplete="username"
+value="{html.escape(username, quote=True)}" required
+aria-describedby="username-help">
+<p id="username-help" class="muted">3-32 characters: letters, digits,
+'.', '_' or '-'.</p>
+<label for="password">Password</label>
+<input id="password" type="password" name="password"
+autocomplete="new-password" required aria-describedby="password-help">
+<p id="password-help" class="muted">At least 10 characters. There is
+no email on file, so a forgotten password cannot be reset: keep it in
+a password manager.</p>
+<label for="confirm">Confirm password</label>
+<input id="confirm" type="password" name="confirm"
+autocomplete="new-password" required>
+<label><input type="checkbox" name="accept" value="yes" required>
+I agree to the <a href="{_SITE_URL}/terms.html">Terms</a> and have
+read the <a href="{_SITE_URL}/privacy.html">Privacy Policy</a>.</label>
+<button type="submit">Create account and authorize</button>
+</form>
+<p>Already have an account? <a href="/oauth/login?state={
+html.escape(state, quote=True)}">Sign in</a>.</p>"""
+
+
+@mcp.custom_route("/oauth/signup", methods=["GET"])
+async def oauth_signup_page(request: Request) -> HTMLResponse:
+    """Self-serve sign-up (v0.5). Only reachable inside a live
+    authorization request started by a registered client."""
+    if _auth_provider is None or not SIGNUP_ENABLED:
+        return _page("Sign-up closed", "<p>Sign-up is not open on this "
+                     "server.</p>", status_code=404)
+    state = request.query_params.get("state", "")
+    if not _auth_provider.pending_state_valid(state):
+        return _no_pending_request()
+    return _page("Create account", _signup_body(state))
+
+
+@mcp.custom_route("/oauth/signup", methods=["POST"])
+async def oauth_signup_submit(request: Request):
+    if _auth_provider is None or _accounts is None or not SIGNUP_ENABLED:
+        return PlainTextResponse("Sign-up is not open on this server.",
+                                 status_code=404)
+    form = await request.form()
+    state = str(form.get("state", ""))
+    username = str(form.get("username", "")).strip()
+    password = str(form.get("password", ""))
+    if not _auth_provider.pending_state_valid(state):
+        return _no_pending_request()
+    ip = _client_ip(request)
+    if _signup_ip_limit.blocked(ip) or _signup_global_limit.blocked("all"):
+        return _page("Create account", _signup_body(
+            state, _RATE_LIMITED, username), status_code=429)
+    if password != str(form.get("confirm", "")):
+        return _page("Create account", _signup_body(
+            state, "The two passwords do not match.", username),
+            status_code=400)
+    if str(form.get("accept", "")) != "yes":
+        return _page("Create account", _signup_body(
+            state, "Agree to the Terms to create an account.", username),
+            status_code=400)
+    try:
+        subject = await _hash_work(
+            lambda: _accounts.create_user(username, password,
+                                          max_users=MAX_USERS))
+    except AccountError as exc:
+        _signup_ip_limit.hit(ip)
+        return _page("Create account", _signup_body(
+            state, str(exc), username), status_code=400)
+    _signup_ip_limit.hit(ip)
+    _signup_global_limit.hit("all")
+    redirect_url = _auth_provider.complete_for_subject(state, subject)
+    if redirect_url is None:  # the request expired while signing up
+        return _page("Account created", (
+            "<p>Your account was created, but this connection request "
+            "expired. Go back to your app, press Connect again, and "
+            "sign in.</p>"))
+    return RedirectResponse(redirect_url, status_code=302)
+
+
+_DELETE_BODY = """\
+<p>Delete your Reliable Gate account. This permanently deletes every
+Gate Vault record and share entry you own, signs out every connected
+app, and releases your holds so they can never be approved or resumed.
+It cannot be undone.</p>
+{error}
+<form method="post" action="/account/delete">
+<label for="username">Username</label>
+<input id="username" type="text" name="username" autocomplete="username"
+required>
+<label for="password">Password</label>
+<input id="password" type="password" name="password"
+autocomplete="current-password" required>
+<label for="confirm">Type DELETE to confirm</label>
+<input id="confirm" type="text" name="confirm" autocomplete="off" required>
+<button type="submit">Delete my account permanently</button>
+</form>"""
+
+
+@mcp.custom_route("/account/delete", methods=["GET"])
+async def account_delete_page(request: Request) -> HTMLResponse:
+    """Self-serve account deletion (v0.5)."""
+    if _accounts is None:
+        return _page("Accounts disabled", "<p>Accounts are not enabled "
+                     "on this server.</p>", status_code=404)
+    return _page("Delete account", _DELETE_BODY.format(error=""))
+
+
+@mcp.custom_route("/account/delete", methods=["POST"])
+async def account_delete_submit(request: Request) -> HTMLResponse:
+    if _accounts is None:
+        return _page("Accounts disabled", "<p>Accounts are not enabled "
+                     "on this server.</p>", status_code=404)
+    form = await request.form()
+    username = str(form.get("username", "")).strip()
+    ip = _client_ip(request)
+    user_key = username.lower()
+    if _login_ip_limit.blocked(ip) or _login_user_limit.blocked(user_key):
+        return _page("Delete account", _DELETE_BODY.format(
+            error=_alert(_RATE_LIMITED)), status_code=429)
+    if str(form.get("confirm", "")).strip() != "DELETE":
+        return _page("Delete account", _DELETE_BODY.format(
+            error=_alert("Type DELETE to confirm.")), status_code=400)
+    subject = await _hash_work(_accounts.authenticate, username,
+                               str(form.get("password", "")))
+    if subject is None:
+        _login_ip_limit.hit(ip)
+        _login_user_limit.hit(user_key)
+        return _page("Delete account", _DELETE_BODY.format(
+            error=_alert("Username or password is wrong. Nothing was "
+                         "deleted.")), status_code=401)
+    user = _accounts.get_user(subject) or {}
+    if user.get("kind") in ("owner", "reviewer"):
+        return _page("Delete account", _DELETE_BODY.format(
+            error=_alert("This is a server-managed account and cannot be "
+                         "deleted here. Nothing was deleted.")),
+            status_code=403)
+    with _lock:
+        removed = _vault.delete_owner_data(owner=subject)
+        released = _owners.release_subject(subject)
+        _accounts.delete_user(subject)
+    append_audit(AUDIT_PATH, {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "event": "account_deleted",
+        "records_deleted": removed["records_deleted"],
+        "shares_deleted": removed["shares_deleted"],
+        "holds_released": released,
+    })
+    return _page("Account deleted", (
+        "<p>Your account is deleted: "
+        f"{removed['records_deleted']} vault records and "
+        f"{removed['shares_deleted']} share entries were removed, "
+        f"{released} holds were released, and every connected app was "
+        "signed out.</p>"))
 
 
 # Domain-verification token issued by the OpenAI plugin portal for this
@@ -544,12 +894,17 @@ def evaluate_tool_call(
     out["hold_id"] = None
     out["hold_status"] = None
     if decision.decision == "HOLD":
-        with _lock:
-            hold = _holds.create(call, decision)
-            # Stamp the hold with its creator (first stamp wins: an
-            # identical call from another user returns the same hold
-            # id but never takes the hold over).
-            _owners.set(hold.hold_id, subject)
+        if _owners.count(subject) >= MAX_HOLDS_PER_USER:
+            out["error"] = (f"Hold limit reached ({MAX_HOLDS_PER_USER} "
+                            "holds per account). The verdict above "
+                            "stands, but no new hold was created.")
+            return out
+        try:
+            with _lock:
+                hold = _create_owned_hold(call, decision, subject)
+        except HoldError as exc:
+            out["error"] = str(exc)
+            return out
         out["hold_id"] = hold.hold_id
         out["hold_status"] = hold.status
     return out
@@ -730,8 +1085,19 @@ def create_vault_record(
     subject = _current_subject()
     if subject is None:
         return _auth_required_error()
+    if len(title or "") > MAX_TITLE_CHARS:
+        return {"error": f"title is too long (max {MAX_TITLE_CHARS} "
+                         "characters). Nothing stored."}
+    if len(content or "") > MAX_CONTENT_CHARS:
+        return {"error": f"content is too long (max {MAX_CONTENT_CHARS} "
+                         "characters). Nothing stored."}
     try:
         with _lock:
+            if _vault.count_records(owner=subject) >= MAX_RECORDS_PER_USER:
+                return {"error": "Vault record limit reached "
+                                 f"({MAX_RECORDS_PER_USER} per account). "
+                                 "Delete a record through the gate "
+                                 "first. Nothing stored."}
             record = _vault.create_record(vault_id, title, content,
                                           owner=subject)
     except VaultError as exc:
@@ -930,6 +1296,41 @@ def scorecard() -> str:
     return _SCORECARD_CAVEAT + body
 
 
+class RequestLog:
+    """ASGI wrapper that logs one line per HTTP request: method, path
+    (never the query string, which can carry OAuth state or codes),
+    status, the real client IP from Fly's proxy, and a truncated
+    User-Agent. Never logs headers that carry credentials. Health
+    checks are skipped as noise. This exists so a directory
+    reviewer's traffic can be told apart from crawlers in the logs."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("path") == "/healthz":
+            await self.app(scope, receive, send)
+            return
+        status = {"code": 0}
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                status["code"] = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        finally:
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1")
+                       for k, v in scope.get("headers", [])}
+            ip = headers.get("fly-client-ip") or (
+                (scope.get("client") or ("-",))[0])
+            ua = headers.get("user-agent", "-")[:160].replace('"', "'")
+            print(f'request {scope.get("method", "-")} '
+                  f'{scope.get("path", "-")} {status["code"]} '
+                  f'ip={ip} ua="{ua}"', file=sys.stderr, flush=True)
+
+
 if __name__ == "__main__":
     print(f"Reliable Gate MCP server v{SERVER_VERSION} on "
           f"http://{HOST}:{PORT}/mcp "
@@ -938,7 +1339,9 @@ if __name__ == "__main__":
           file=sys.stderr)
     if AUTH_ENABLED:
         print(f"OAuth sign-in ENABLED (issuer {PUBLIC_URL}); "
-              f"owner account: {OWNER_USERNAME}",
+              f"accounts: {ACCOUNTS_PATH}; sign-up "
+              f"{'OPEN' if SIGNUP_ENABLED else 'CLOSED'}; reviewer "
+              f"account {'seeded' if REVIEWER_SUBJECT else 'not set'}",
               file=sys.stderr)
     else:
         print("WARNING: OAuth sign-in is DISABLED (local-dev mode). "
@@ -946,4 +1349,10 @@ if __name__ == "__main__":
               "RELIABLE_GATE_OWNER_PASSWORD to enable it. "
               "Never deploy in this mode.",
               file=sys.stderr)
-    mcp.run(transport="streamable-http")
+    import uvicorn
+    # Same app and settings FastMCP.run("streamable-http") uses, plus
+    # the request log; uvicorn's own access log is off because it only
+    # ever sees Fly's proxy address.
+    uvicorn.run(RequestLog(mcp.streamable_http_app()), host=HOST,
+                port=PORT, log_level=mcp.settings.log_level.lower(),
+                access_log=False)
