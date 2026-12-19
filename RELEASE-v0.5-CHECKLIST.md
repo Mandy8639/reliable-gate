@@ -12,7 +12,7 @@ Who does what: 👤 = Mani only (credentials, sending, dashboards),
 
 ## 0. Gate: rehearsal passed
 
-**Status, Dec 19, 2026, 21:35 UTC: rehearsal PASSED** (merge still to do).
+**Status, Dec 19, 2026, 21:35 UTC: rehearsal PASSED.** Merged in PR #1; deployed as production release v6 at 21:48 UTC.
 
 - [x] All 5 positive cases behave as written in `plugin.json`, signed in
       as the **reviewer** on staging (case 4 shows 3 records in
@@ -38,7 +38,7 @@ Who does what: 👤 = Mani only (credentials, sending, dashboards),
       tool calls) and no `/register`, `/authorize`, `/oauth/login` or
       `/token`.
 - [ ] Optional: one fresh sign-up via "Create an account" works (not run).
-- [ ] 🤖 Code merged to `main` only after the above (`v0.5-multi-user`
+- [x] 🤖 Code merged to `main` only after the above (`v0.5-multi-user`
       → PR → CI green → merge). Production deploys from `main`.
 
 ---
@@ -116,8 +116,9 @@ Only the two reviewer secrets are new:
   and will go to OpenAI. That account is permanent; never rotate it
   while a review is open.
 
-- [ ] 🤖 Confirm the names only: `fly secrets list -a reliable-gate-mcp`
-      shows four `RELIABLE_GATE_*` secrets.
+- [x] 🤖 Confirm the names only: `fly secrets list -a reliable-gate-mcp`
+      shows four `RELIABLE_GATE_*` secrets. *(Dec 19: 2 owner deployed,
+      2 reviewer staged by Mani, all 4 deployed with v6.)*
 
 ### 2.2 One-time sign-out warning
 
@@ -129,23 +130,29 @@ goes first.
 
 ### 2.3 Pre-deploy backup
 
-- [ ] 🤖 Snapshot the volume: `fly volumes snapshots create <vol id> -a reliable-gate-mcp`
+- [x] 🤖 Snapshot the volume: `fly volumes snapshots create <vol id> -a reliable-gate-mcp`
+      *(Dec 19: `vs_my1aOg2pgbeU9o8on21a` of `vol_re1x3dm55lq9w714`.)*
       (v0.5 adds `accounts.sqlite3` next to the vault; nothing existing
       is migrated, but take the snapshot anyway).
 
 ### 2.4 Deploy
 
-- [ ] 🤖 From `main` after the merge: `fly deploy -a reliable-gate-mcp`
+- [x] 🤖 From `main` after the merge: `fly deploy -a reliable-gate-mcp`
+      *(Dec 19, 21:48 UTC: release v6 from `5e51ac1`.)*
       (uses `fly.toml`, which already sets `RELIABLE_GATE_ACCOUNTS_PATH`).
-- [ ] 🤖 Startup log shows: `OAuth sign-in ENABLED`, `sign-up OPEN`,
+- [x] 🤖 Startup log shows: `OAuth sign-in ENABLED`, `sign-up OPEN`,
       `reviewer account seeded`, and no `WARNING` / `Traceback`.
+      *(The only traceback came from the old v0.4 process as it was
+      stopped, a KeyboardInterrupt on SIGINT; the v0.5 process is clean.)*
 
 ### 2.5 Post-deploy checks (🤖)
 
-- [ ] `/healthz` 200; both `.well-known` documents 200 and point at
-      `https://mcp.manideepgouraram.com`.
-- [ ] Unauthenticated `POST /mcp` → 401.
-- [ ] `/oauth/signup?state=made-up` → 400.
+- [x] `/healthz` 200; both `.well-known` documents 200 and point at
+      `https://mcp.manideepgouraram.com`. *(The protected-resource
+      document lives at `/.well-known/oauth-protected-resource/mcp`, the
+      URL the 401 names; the bare path is 404 by design.)*
+- [x] Unauthenticated `POST /mcp` → 401.
+- [x] `/oauth/signup?state=made-up` → 400.
 - [ ] 👤 Mani reconnects his own connector, signs in as **owner**, and
       sees his existing vault records (proves no data was lost).
 - [ ] 👤 Signs in once as **reviewer** in a separate connector and lists
@@ -153,10 +160,10 @@ goes first.
 
 ### 2.6 Policy pages, same day
 
-- [ ] 🤖 Replace `[publish date]` with the deploy date in
+- [x] 🤖 Replace `[publish date]` with the deploy date in
       `docs/privacy.html` and `docs/terms.html`; commit to `main`
       (GitHub Pages publishes them).
-- [ ] 🤖 Check both pages are live at
+- [x] 🤖 Check both pages are live at
       `https://mandy8639.github.io/reliable-gate/privacy.html` and
       `/terms.html` with the new date.
 
@@ -172,8 +179,9 @@ rollback happens while they are reviewing.
 
 ### 2.8 Cleanup
 
-- [ ] 🤖 After the production checks pass: `fly apps destroy reliable-gate-staging`
+- [x] 🤖 After the production checks pass: `fly apps destroy reliable-gate-staging`
       (also deletes its volume, ending its cost). Needs Mani's yes.
+      *(Dec 19: destroyed on Mani's yes; app and volume gone.)*
 
 ---
 
