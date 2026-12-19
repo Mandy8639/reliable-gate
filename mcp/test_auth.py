@@ -72,6 +72,7 @@ os.environ["RELIABLE_GATE_HOLDS_PATH"] = str(TMP / "holds.json")
 os.environ["RELIABLE_GATE_AUDIT_PATH"] = str(TMP / "audit.jsonl")
 os.environ["RELIABLE_GATE_VAULT_PATH"] = str(TMP / "vault.sqlite3")
 os.environ["RELIABLE_GATE_HOLD_OWNERS_PATH"] = str(TMP / "owners.json")
+os.environ["RELIABLE_GATE_ACCOUNTS_PATH"] = str(TMP / "accounts.sqlite3")
 os.environ["RELIABLE_GATE_OWNER_USERNAME"] = OWNER
 os.environ["RELIABLE_GATE_OWNER_PASSWORD"] = OWNER_PW
 

@@ -55,6 +55,26 @@ class HoldOwners:
             self._owners[hold_id] = subject
             self._persist()
 
+    def count(self, subject: str) -> int:
+        """How many holds this subject owns (v0.5 per-user quota)."""
+        with self._lock:
+            return sum(1 for s in self._owners.values() if s == subject)
+
+    def release_subject(self, subject: str) -> int:
+        """Account deletion (v0.5): drop every stamp for ``subject``.
+        The holds themselves live in the frozen core store and stay
+        (as audit evidence), but with no owner they match nobody, so
+        no one can approve or resume them again. Returns how many."""
+        with self._lock:
+            mine = [h for h, s in self._owners.items() if s == subject]
+            for hold_id in mine:
+                # A tombstone, not a delete: claim_unowned must never
+                # hand a released hold to the next configured owner.
+                self._owners[hold_id] = "deleted-account"
+            if mine:
+                self._persist()
+        return len(mine)
+
     def claim_unowned(self, hold_ids, subject: str) -> int:
         """Startup migration: stamp every listed hold that has no
         owner yet with ``subject``. Returns how many were claimed.

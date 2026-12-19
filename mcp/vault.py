@@ -122,6 +122,28 @@ class VaultStore:
                 " WHERE owner IS NULL", (owner,))
         return claimed
 
+    def count_records(self, *, owner: str) -> int:
+        """All of this owner's records, across vaults (v0.5 quota)."""
+        owner = _check_owner(owner)
+        with self._lock:
+            (count,) = self._conn.execute(
+                "SELECT COUNT(*) FROM vault_records WHERE owner = ?",
+                (owner,)).fetchone()
+        return count
+
+    def delete_owner_data(self, *, owner: str) -> dict:
+        """Account deletion (v0.5): delete FOR REAL every record and
+        share entry this owner has, in every vault."""
+        owner = _check_owner(owner)
+        with self._lock, self._conn:
+            records = self._conn.execute(
+                "DELETE FROM vault_records WHERE owner = ?",
+                (owner,)).rowcount
+            shares = self._conn.execute(
+                "DELETE FROM vault_shares WHERE owner = ?",
+                (owner,)).rowcount
+        return {"records_deleted": records, "shares_deleted": shares}
+
     # -- records ---------------------------------------------------------
     def create_record(self, vault_id: str, title: str,
                       content: str, *, owner: str) -> dict:

@@ -65,6 +65,8 @@ VAULT_PATH = TMP / "vault.sqlite3"
 os.environ["RELIABLE_GATE_HOLDS_PATH"] = str(HOLDS_PATH)
 os.environ["RELIABLE_GATE_AUDIT_PATH"] = str(AUDIT_PATH)
 os.environ["RELIABLE_GATE_VAULT_PATH"] = str(VAULT_PATH)
+os.environ["RELIABLE_GATE_HOLD_OWNERS_PATH"] = str(TMP / "hold_owners.json")
+os.environ["RELIABLE_GATE_ACCOUNTS_PATH"] = str(TMP / "accounts.sqlite3")
 
 # Import the server module only for its DEFAULT_ALLOWLIST, so the
 # library-side comparison gate runs under exactly the server's policy.

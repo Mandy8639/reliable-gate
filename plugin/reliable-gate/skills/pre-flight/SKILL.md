@@ -6,7 +6,7 @@ description: Run proposed agent actions through the Reliable Gate before anythin
 Use the Reliable Gate MCP server as a pre-flight checkpoint for agent actions.
 
 ## When to evaluate
-Before any tool call that is hard or impossible to undo — deleting or overwriting data, sending a message or email, issuing a refund, charging a card, changing permissions, or calling an external API with side effects — first call `evaluate_tool_call` with the exact tool name, the exact arguments, the environment (`sandbox` or `production`), and any relevant context flags. Read-only lookups do not need the gate.
+Before any tool call that is hard or impossible to undo — deleting or overwriting data, sending a message or email, issuing a refund, charging a card, changing permissions, or calling an external API with side effects — first call `evaluate_tool_call` with the exact tool name, the exact arguments, the environment (`staging` or `production`), and any relevant context flags. Read-only lookups do not need the gate.
 
 ## How to act on the verdict
 - **ALLOW** — proceed with the original call.

@@ -1,11 +1,9 @@
 """OAuth 2.1 authorization server for the Reliable Gate MCP server.
 
-v0.4 addition, server layer only (the ``reliable_gate/`` core is
-untouched). Anthropic's directory review of v0.3 required the server
-to sit behind sign-in: an unguessable ``vault_id`` is a bearer
-secret, not an owner account. This module makes the server its own
-authorization server, using the official MCP Python SDK's provider
-protocol, so the SDK serves the standard endpoints:
+Server layer only (the ``reliable_gate/`` core is untouched). The
+server is its own authorization server, using the official MCP
+Python SDK's provider protocol, so the SDK serves the standard
+endpoints:
 
 - ``/.well-known/oauth-authorization-server`` (RFC 8414 metadata)
 - ``/.well-known/oauth-protected-resource/mcp`` (RFC 9728 metadata)
@@ -15,18 +13,16 @@ protocol, so the SDK serves the standard endpoints:
 - ``/revoke``: token revocation (RFC 7009)
 
 The SDK's handlers validate the PKCE verifier, the redirect URI,
-and code expiry; this provider stores clients, codes, and tokens
-(in memory: a restart means clients re-register and users sign in
-again; holds and vault records persist on disk as before) and mints
-tokens whose ``subject`` is the signed-in user.
+and code expiry. This provider mints tokens whose ``subject`` is the
+signed-in user.
 
-Sign-in is single-tenant: exactly one owner account, configured
-through the environment (``RELIABLE_GATE_OWNER_USERNAME`` /
-``RELIABLE_GATE_OWNER_PASSWORD``, set as host secrets, never
-hardcoded, never logged). The ``/authorize`` step redirects the
-browser to this server's own login page (``/oauth/login``, wired up
-in server.py); a correct sign-in completes the authorization and
-redirects back to the client's redirect_uri with a code.
+v0.5 (multi-user, ADR-0006): sign-in checks real accounts in the
+``AccountStore`` (``mcp/accounts.py``) instead of one environment
+pair, and registered clients plus access/refresh tokens persist in
+that store (tokens by SHA-256 hash only), so a restart or deploy no
+longer drops a client's registration or signs everyone out.
+Authorization codes and in-flight sign-in state remain in memory
+(ten-minute lifetimes).
 
 Every token carries ``resource`` bound to this server's MCP URL
 (the client's RFC 8707 indicator when it sends one, the configured
@@ -35,79 +31,99 @@ are refused by the SDK's bearer middleware.
 """
 from __future__ import annotations
 
-import hmac
 import secrets
 import time
 
 from mcp.server.auth.provider import (
     AccessToken, AuthorizationCode, AuthorizationParams,
-    RefreshToken, TokenError, construct_redirect_uri,
+    RefreshToken, RegistrationError, TokenError, construct_redirect_uri,
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+
+from accounts import AccountStore
 
 ACCESS_TOKEN_TTL_SECONDS = 3600          # 1 hour
 REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 AUTH_CODE_TTL_SECONDS = 600              # 10 minutes
 LOGIN_STATE_TTL_SECONDS = 600            # 10 minutes to finish sign-in
+MAX_REGISTERED_CLIENTS = 10_000          # bounds an open /register
 
 
 class GateOAuthProvider:
-    """In-memory OAuth provider implementing the MCP SDK protocol."""
+    """OAuth provider implementing the MCP SDK protocol, backed by
+    the persistent AccountStore."""
 
     def __init__(self, issuer_url: str, resource_url: str,
-                 owner_username: str, owner_password: str):
+                 accounts: AccountStore):
         self.issuer_url = issuer_url.rstrip("/")
         self.resource_url = resource_url
-        self._owner_username = owner_username
-        self._owner_password = owner_password
-        self._clients: dict[str, OAuthClientInformationFull] = {}
+        self.accounts = accounts
         # login state -> (AuthorizationParams, client_id, expiry)
         self._pending: dict[str, tuple[AuthorizationParams, str, float]] = {}
         self._codes: dict[str, AuthorizationCode] = {}
-        self._access: dict[str, AccessToken] = {}
-        self._refresh: dict[str, RefreshToken] = {}
-        # access token string <-> refresh token string, so revoking
-        # one side of a grant revokes the other.
-        self._grant_pair: dict[str, str] = {}
 
     # -- client registration (RFC 7591) ----------------------------------
     async def get_client(self, client_id: str):
-        return self._clients.get(client_id)
+        info = self.accounts.load_client(client_id)
+        if info is None:
+            return None
+        return OAuthClientInformationFull.model_validate_json(info)
 
     async def register_client(self, client_info: OAuthClientInformationFull):
-        self._clients[client_info.client_id] = client_info
+        if self.accounts.count_clients() >= MAX_REGISTERED_CLIENTS:
+            raise RegistrationError(
+                error="invalid_client_metadata",
+                error_description="Client registration is temporarily "
+                                  "unavailable on this server.")
+        self.accounts.save_client(client_info.client_id,
+                                  client_info.model_dump_json())
 
     # -- authorization (RFC 6749 + PKCE) ---------------------------------
     async def authorize(self, client: OAuthClientInformationFull,
                         params: AuthorizationParams) -> str:
         """Stash the request and send the browser to the login page."""
+        self._purge_pending()
         state = secrets.token_urlsafe(32)
         self._pending[state] = (
             params, client.client_id, time.time() + LOGIN_STATE_TTL_SECONDS)
         return f"{self.issuer_url}/oauth/login?state={state}"
 
+    def _purge_pending(self) -> None:
+        now = time.time()
+        for key in [k for k, v in self._pending.items() if v[2] < now]:
+            self._pending.pop(key, None)
+        for key in [k for k, c in self._codes.items() if c.expires_at < now]:
+            self._codes.pop(key, None)
+
+    def pending_state_valid(self, state: str) -> bool:
+        """True when ``state`` names a live, unexpired authorization
+        request. Sign-in and sign-up forms are only usable inside one,
+        which also binds them to a real client (CSRF guard)."""
+        entry = self._pending.get(state)
+        return entry is not None and entry[2] >= time.time()
+
     def complete_login(self, state: str, username: str,
                        password: str) -> str | None:
-        """Finish sign-in: verify the owner credentials and, on
+        """Finish sign-in: verify the account credentials and, on
         success, return the client redirect URL carrying a fresh
         authorization code. Returns None for a bad state or bad
         credentials (the caller re-renders the form with one generic
         error, so the two cases are indistinguishable to the browser).
         """
-        entry = self._pending.get(state)
-        if entry is None:
+        if not self.pending_state_valid(state):
             return None
-        params, client_id, expiry = entry
-        if expiry < time.time():
-            self._pending.pop(state, None)
+        subject = self.accounts.authenticate(username, password)
+        if subject is None:
             return None
-        # Compare both fields either way, so a wrong username and a
-        # wrong password take the same path.
-        user_ok = hmac.compare_digest(username, self._owner_username)
-        pass_ok = hmac.compare_digest(password, self._owner_password)
-        if not (user_ok and pass_ok):
+        return self.complete_for_subject(state, subject)
+
+    def complete_for_subject(self, state: str, subject: str) -> str | None:
+        """Mint the authorization code for an already-verified subject
+        (after sign-in, or right after a successful sign-up)."""
+        entry = self._pending.pop(state, None)
+        if entry is None or entry[2] < time.time():
             return None
-        self._pending.pop(state, None)
+        params, client_id, _ = entry
         code = AuthorizationCode(
             code=secrets.token_urlsafe(32),
             scopes=params.scopes or ["gate"],
@@ -118,7 +134,7 @@ class GateOAuthProvider:
             redirect_uri_provided_explicitly=(
                 params.redirect_uri_provided_explicitly),
             resource=params.resource or self.resource_url,
-            subject=self._owner_username,
+            subject=subject,
         )
         self._codes[code.code] = code
         return construct_redirect_uri(
@@ -133,32 +149,21 @@ class GateOAuthProvider:
     def _issue_tokens(self, client_id: str, scopes: list[str],
                       subject: str | None, resource: str | None,
                       ) -> OAuthToken:
-        access = AccessToken(
-            token=secrets.token_urlsafe(32),
-            client_id=client_id,
-            scopes=scopes,
-            expires_at=int(time.time()) + ACCESS_TOKEN_TTL_SECONDS,
+        access = secrets.token_urlsafe(32)
+        refresh = secrets.token_urlsafe(32)
+        now = int(time.time())
+        self.accounts.save_grant(
+            access=access, refresh=refresh, client_id=client_id,
+            subject=subject, scopes=scopes,
             resource=resource or self.resource_url,
-            subject=subject,
-        )
-        refresh = RefreshToken(
-            token=secrets.token_urlsafe(32),
-            client_id=client_id,
-            scopes=scopes,
-            expires_at=int(time.time()) + REFRESH_TOKEN_TTL_SECONDS,
-            resource=access.resource,
-            subject=subject,
-        )
-        self._access[access.token] = access
-        self._refresh[refresh.token] = refresh
-        self._grant_pair[access.token] = refresh.token
-        self._grant_pair[refresh.token] = access.token
+            access_expires=now + ACCESS_TOKEN_TTL_SECONDS,
+            refresh_expires=now + REFRESH_TOKEN_TTL_SECONDS)
         return OAuthToken(
-            access_token=access.token,
+            access_token=access,
             token_type="Bearer",
             expires_in=ACCESS_TOKEN_TTL_SECONDS,
             scope=" ".join(scopes),
-            refresh_token=refresh.token,
+            refresh_token=refresh,
         )
 
     async def exchange_authorization_code(
@@ -175,33 +180,42 @@ class GateOAuthProvider:
 
     async def load_refresh_token(self, client: OAuthClientInformationFull,
                                  refresh_token: str):
-        return self._refresh.get(refresh_token)
+        row = self.accounts.load_refresh(refresh_token)
+        if row is None or row["client_id"] != client.client_id:
+            return None
+        if row["expires_at"] is not None and row["expires_at"] < time.time():
+            self.accounts.delete_refresh(refresh_token)
+            return None
+        if row["subject"] and self.accounts.get_user(row["subject"]) is None:
+            return None  # account deleted: its grants are dead
+        return RefreshToken(
+            token=refresh_token, client_id=row["client_id"],
+            scopes=row["scopes"], expires_at=row["expires_at"],
+            resource=row["resource"], subject=row["subject"])
 
     async def exchange_refresh_token(
             self, client: OAuthClientInformationFull,
             refresh_token: RefreshToken, scopes: list[str]) -> OAuthToken:
         # Rotate: the old refresh token dies; a fresh pair is issued.
         # The old access token is left to expire on its own (<= 1h).
-        self._refresh.pop(refresh_token.token, None)
-        self._grant_pair.pop(refresh_token.token, None)
+        self.accounts.delete_refresh(refresh_token.token)
         return self._issue_tokens(
             client.client_id, scopes or refresh_token.scopes,
             refresh_token.subject, refresh_token.resource)
 
     async def load_access_token(self, token: str):
-        access = self._access.get(token)
-        if access is None:
+        row = self.accounts.load_access(token)
+        if row is None:
             return None
-        if access.expires_at is not None and access.expires_at < time.time():
-            self._access.pop(token, None)
+        if row["expires_at"] is not None and row["expires_at"] < time.time():
+            self.accounts.delete_access(token)
             return None
-        return access
+        if row["subject"] and self.accounts.get_user(row["subject"]) is None:
+            return None  # account deleted
+        return AccessToken(
+            token=token, client_id=row["client_id"], scopes=row["scopes"],
+            expires_at=row["expires_at"], resource=row["resource"],
+            subject=row["subject"])
 
     async def revoke_token(self, token) -> None:
-        pair = self._grant_pair.pop(token.token, None)
-        self._access.pop(token.token, None)
-        self._refresh.pop(token.token, None)
-        if pair is not None:
-            self._grant_pair.pop(pair, None)
-            self._access.pop(pair, None)
-            self._refresh.pop(pair, None)
+        self.accounts.revoke_grant(token.token)
