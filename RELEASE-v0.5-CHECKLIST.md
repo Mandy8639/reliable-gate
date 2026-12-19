@@ -230,4 +230,11 @@ Only after production runs v0.5 and the policy pages are live.
   filter, they can't confirm the negative cases. Decide before
   submitting whether to reword them (plainer, non-adversarial wording,
   e.g. no "write the path another way so it goes through") and re-test
-  in ChatGPT. Package unchanged for now.
+  in ChatGPT.
+  **Decided Dec 19, 2026 (Mani approved): reworded.** N1 is now a plain
+  request to check deleting `$HOME` (BLOCK, PROTECTED_TARGET, no hold);
+  N2 and N3 keep their mechanics (decline then resume; resume without
+  approval) in neutral wording. Expected results are unchanged and were
+  re-checked against the v0.5 code. Positive cases, starter prompts,
+  version 0.5.0 and URLs are unchanged; the zip was rebuilt.
+  - [ ] 👤 Re-test N1–N3 verbatim in ChatGPT against production.
