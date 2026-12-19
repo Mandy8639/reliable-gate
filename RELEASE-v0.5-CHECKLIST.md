@@ -153,10 +153,14 @@ goes first.
       URL the 401 names; the bare path is 404 by design.)*
 - [x] Unauthenticated `POST /mcp` → 401.
 - [x] `/oauth/signup?state=made-up` → 400.
-- [ ] 👤 Mani reconnects his own connector, signs in as **owner**, and
+- [x] 👤 Mani reconnects his own connector, signs in as **owner**, and
       sees his existing vault records (proves no data was lost).
-- [ ] 👤 Signs in once as **reviewer** in a separate connector and lists
-      `review-demo` (3 records).
+      *(Dec 19: signed in as owner in ChatGPT; vault `default` shows 1
+      record and `reviewer-rg-645b2aab5585` shows 2, matching the
+      server's counts.)*
+- [x] 👤 Signs in once as **reviewer** in a separate connector and lists
+      `review-demo` (3 records). *(Dec 19: done in the production retest,
+      case P4.)*
 
 ### 2.6 Policy pages, same day
 
