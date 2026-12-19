@@ -79,16 +79,22 @@ deploy: the deploy signs everyone out once, including the reviewer.
 
 ### Claims checklist (each must be true when sent)
 
-- [ ] The reviewer account exists **on production** (it only exists
+*Ticked Dec 19 on Muse's confirmation: Muse drafted the email in the
+Dec 9 thread and Mani sent it, typing the reviewer password himself.
+Claude did not see the email. The email went out before the deploy
+and gave the ~6 PM ET deploy time, which covers the first item;
+the reviewer account has existed on production since release v6.*
+
+- [x] The reviewer account exists **on production** (it only exists
       once step 2 is done; if the email goes first, say "from [date]").
-- [ ] Every test prompt in the email was actually run on staging.
-- [ ] "Dry run" is stated for refunds, emails and charges: no money or
+- [x] Every test prompt in the email was actually run on staging.
+- [x] "Dry run" is stated for refunds, emails and charges: no money or
       message moves. Vault delete and share **are real**.
-- [ ] No claim of password reset (there is none; no email stored).
-- [ ] No owner username or password anywhere. The owner login is never
+- [x] No claim of password reset (there is none; no email stored).
+- [x] No owner username or password anywhere. The owner login is never
       given to Anthropic.
-- [ ] No promise of uptime, SLA, or features not built.
-- [ ] Limits stated correctly if mentioned: 200 records and 500 holds
+- [x] No promise of uptime, SLA, or features not built.
+- [x] Limits stated correctly if mentioned: 200 records and 500 holds
       per account; 20,000 characters per record.
 
 ---
@@ -217,8 +223,9 @@ Only after production runs v0.5 and the policy pages are live.
        package declared `auth: none` while the server required OAuth.
        v0.5 declares OAuth with DCR, and reviewers get a dedicated test
        account. Free accounts are open to anyone.
-7. [ ] Run each test case once in ChatGPT against **production** before
-       pressing Submit.
+7. [x] Run each test case once in ChatGPT against **production** before
+       pressing Submit. *(Dec 19: all 8 passed as the reviewer; N2 and N3
+       holds confirmed on the server.)*
 8. [ ] Submit. 🤖 Afterwards, Claude can watch the production log for
        OpenAI's reviewer traffic (registration, sign-in, `/mcp` 200s).
 
@@ -227,9 +234,10 @@ Only after production runs v0.5 and the policy pages are live.
 ## Open items
 
 - ~~The demo video doesn't exist yet (blocks step 3.5).~~ Published Dec 19.
-- The deploy date for the email in step 1 isn't chosen yet.
-- Before sending, confirm in the thread whether Anthropic's process
-  takes credentials by email or through a form.
+- ~~The deploy date for the email in step 1 isn't chosen yet.~~ Dec 19, ~6 PM ET (done).
+- ~~Before sending, confirm in the thread whether Anthropic's process
+  takes credentials by email or through a form.~~ Sent by email in the
+  Dec 9 thread.
 - **Negative cases vs ChatGPT's safety filter (from the Dec 19 staging
   rehearsal):** ChatGPT suppressed the assistant's replies for all three
   negative prompts (N1–N3), so their verdicts were not visible in the
