@@ -205,10 +205,14 @@ Only after production runs v0.5 and the policy pages are live.
 4. [ ] **Review details → test account:** enter the reviewer username
        and password. State: dedicated test account, no MFA, permanent,
        sample data in vault `review-demo`.
-5. [ ] **Demo video URL:** still needed. Record a walkthrough on
+5. [x] **Demo video URL:** `https://mandy8639.github.io/reliable-gate/demo.mp4`
+       (the URL already in the package). Planned walkthrough on
        production with the reviewer account: sign in → list
        `review-demo` → refund HOLD → approve → resume once → `$HOME`
-       delete BLOCK. Upload it unlisted and paste the link.
+       delete BLOCK.
+       *(Dec 19: the old 0.2.2 video was removed in `e3cd571` and the v0.5
+       video added in `ed9a194`. The live URL returns 200, video/mp4,
+       704,201 bytes; 50.7 s, 1280×720.)*
 6. [ ] **Response to the 1.2c rejection** (if the form asks): the v0.3.3
        package declared `auth: none` while the server required OAuth.
        v0.5 declares OAuth with DCR, and reviewers get a dedicated test
@@ -222,7 +226,7 @@ Only after production runs v0.5 and the policy pages are live.
 
 ## Open items
 
-- The demo video doesn't exist yet (blocks step 3.5).
+- ~~The demo video doesn't exist yet (blocks step 3.5).~~ Published Dec 19.
 - The deploy date for the email in step 1 isn't chosen yet.
 - Before sending, confirm in the thread whether Anthropic's process
   takes credentials by email or through a form.
