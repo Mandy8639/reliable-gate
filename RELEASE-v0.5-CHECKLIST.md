@@ -227,10 +227,12 @@ Only after production runs v0.5 and the policy pages are live.
        *(Dec 19: the old 0.2.2 video was removed in `e3cd571` and the v0.5
        video added in `ed9a194`. The live URL returns 200, video/mp4,
        704,201 bytes; 50.7 s, 1280×720.)*
-6. [ ] **Response to the 1.2c rejection** (if the form asks): the v0.3.3
+6. [x] **Response to the 1.2c rejection** (if the form asks): the v0.3.3
        package declared `auth: none` while the server required OAuth.
        v0.5 declares OAuth with DCR, and reviewers get a dedicated test
        account. Free accounts are open to anyone.
+       *(Dec 19: not asked. The draft flow and the submit dialog had no
+       such field; the dialog showed only the six attestations.)*
 7. [x] Run each test case once in ChatGPT against **production** before
        pressing Submit. *(Dec 19: all 8 passed as the reviewer; N2 and N3
        holds confirmed on the server.)*
