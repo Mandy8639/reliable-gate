@@ -199,18 +199,26 @@ rollback happens while they are reviewing.
 
 Only after production runs v0.5 and the policy pages are live.
 
-1. [ ] Open the existing Reliable Gate plugin (the one rejected Dec 18
+1. [x] Open the existing Reliable Gate plugin (the one rejected Dec 18
        under 1.2c) and start a new version; don't create a new plugin.
-2. [ ] Upload `plugin/reliable-gate-plugin.zip` (v0.5.0). The upload
+       *(Dec 19: draft made with "Create draft from ZIP"; the Plugins list
+       shows "Reliable Gate — Version 0.5.0 · In review".)*
+2. [x] Upload `plugin/reliable-gate-plugin.zip` (v0.5.0). The upload
        should pass: `mcp.json` now has `authorizationUrl`, `tokenUrl`,
        `registrationUrl` and `client.mode: "dcr"`. If it reports
        `mcp_auth_incomplete`, stop and tell Claude.
-3. [ ] Check the dashboard shows: 3 starter prompts, 5 positive and 3
+       *(Dec 19: no `mcp_auth_incomplete` error. MCP tab: Authentication
+       "Authorized", domain verified, exactly the 6 tools discovered; skill
+       check "Checks passed".)*
+3. [x] Check the dashboard shows: 3 starter prompts, 5 positive and 3
        negative test cases, version 0.5.0, release notes, all four
        listing URLs (website, support, privacy, terms).
-4. [ ] **Review details → test account:** enter the reviewer username
+       *(Dec 19: version 0.5.0, 3 starter prompts, 5 positive + 3 negative
+       cases all Complete.)*
+4. [x] **Review details → test account:** enter the reviewer username
        and password. State: dedicated test account, no MFA, permanent,
        sample data in vault `review-demo`.
+       *(Dec 19: reviewer username saved; Mani typed the password himself.)*
 5. [x] **Demo video URL:** `https://mandy8639.github.io/reliable-gate/demo.mp4`
        (the URL already in the package). Planned walkthrough on
        production with the reviewer account: sign in → list
@@ -226,8 +234,14 @@ Only after production runs v0.5 and the policy pages are live.
 7. [x] Run each test case once in ChatGPT against **production** before
        pressing Submit. *(Dec 19: all 8 passed as the reviewer; N2 and N3
        holds confirmed on the server.)*
-8. [ ] Submit. 🤖 Afterwards, Claude can watch the production log for
+8. [x] Submit. 🤖 Afterwards, Claude can watch the production log for
        OpenAI's reviewer traffic (registration, sign-in, `/mcp` 200s).
+       *(Submitted Dec 19, 2026, 5:47 PM ET; attestations confirmed.
+       Submission `appsub_6b270804ef5c8191b406d2bbe1963cc2`, status In review.
+       No blocking findings. Non-blocking: a pricing-language note on the
+       description, and one MCP note each on `evaluate_tool_call` and
+       `resume_approved_hold`. Steps 3.1–3.4 and 3.8 were run by Muse at
+       Mani's direction and ticked on Muse's report. Log watch started.)*
 
 ---
 
