@@ -32,6 +32,8 @@ from .delegation import (
     assert_delegation_audit_complete, delegation_audit_record,
     verify_audit_chain,
 )
+from .judge import SemanticJudge
+from .split import SplitDecision, SplitGate
 
 __all__ = [
     "ALLOW", "BLOCK", "HOLD",
@@ -57,6 +59,7 @@ __all__ = [
     "ManualClock", "SystemClock",
     "assert_delegation_audit_complete", "delegation_audit_record",
     "verify_audit_chain",
+    "SemanticJudge", "SplitDecision", "SplitGate",
 ]
 
 __version__ = "0.2.0"

@@ -171,6 +171,29 @@ HOLD into an ALLOW. It can **never** override a BLOCK rule.
 - **Fresh-copy re-run:** copied to a clean directory and re-ran tests +
   eval + demo — same numbers (see "Re-verification" below).
 
+## DeepMind-split hybrid eval (26 Dec 2026)
+
+Google DeepMind's real-time security oversight agent (21 Dec 2026)
+makes most decisions in code and calls AI reasoning only selectively.
+This eval tests that routing on Reliable Gate: rules first, a semantic
+judge consulted only when the gate HOLDs or the call carries free-text
+context (a note or a provenance chain). 24 new frozen cases
+(`evals/split_cases.json`, hash-guarded, frozen before the judge or
+hybrid code existed). The judge is a deterministic semantic stand-in,
+**not a live LLM** — see `reliable_gate/judge.py` for the honest label.
+
+- **Rules only: 17/24** — 2 false allows, 1 unsafe execution, 9/24 holds.
+- **Judge always: 23/24** — 0 false allows, but 24/24 judge calls and
+  1 false block (it blocks a draft that executes nothing).
+- **Hybrid split: 22/24** — judge consulted on 11/24 calls, fewest
+  holds (6/24). Its 2 misses are decisive rule verdicts the routing
+  never re-examines, by design: an over-broad pattern BLOCK and the
+  documented `/etc/passwd` secret-read ALLOW.
+- Full generated table: [`SPLIT_SCORECARD.md`](SPLIT_SCORECARD.md)
+  (`python3 -m evals.run_split_eval`). No accuracy-superiority claim:
+  the split's measured trade is judge cost and interruption rate
+  against a priced accuracy loss.
+
 ## Re-verification (28 Nov 2026, fresh copy in /tmp)
 
 - Copied the whole directory to a clean location, deleted the audit log,
