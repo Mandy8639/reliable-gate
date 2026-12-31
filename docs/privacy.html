@@ -23,7 +23,7 @@
 <body>
 <main>
   <h1>Reliable Gate — Privacy Policy</h1>
-  <p class="sub">Effective December 19, 2026 (v0.5.0). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code>.</p>
+  <p class="sub">Effective December 31, 2026 (v0.5.0). Applies to the Reliable Gate MCP server at <code>mcp.manideepgouraram.com</code>.</p>
 
   <h2>What this service is</h2>
   <p>Reliable Gate is a safety-check service for AI agents. A client (for example, a Claude conversation you control) sends it a <em>proposed</em> tool call; the service replies with a verdict (allow, hold for approval, or block) and, for held calls, manages the approve-and-resume lifecycle. The service also operates the <strong>Gate Vault</strong>: a real store of records you create through the connector itself. Resumed holds on vault records execute for real against that store — an approved delete actually deletes your record, and an approved share actually creates a share entry. Resumed holds for <em>external</em> calls (for example a refund on a payment system this service is not connected to) run as a dry run only: the service does not touch your mailbox, filesystem, or payment systems, and does not claim to.</p>
@@ -32,7 +32,7 @@
   <p>Only what your client sends in a tool call:</p>
   <ul>
     <li>The proposed tool's name and the arguments of the proposed call (for example, a file path or a refund amount and recipient string you chose to evaluate).</li>
-    <li>The environment label (<code>sandbox</code> or <code>production</code>) and any context flags supplied with the call.</li>
+    <li>The environment label (<code>production</code> or <code>staging</code>) and any context flags supplied with the call.</li>
     <li>For approvals, the approver label you or your client supplies.</li>
     <li>For Gate Vault tools, the <code>vault_id</code> you supply and the title and content of any record you create.</li>
     <li>For your account, the username and password you choose when you create an account on the service's sign-up page, and the username and password you enter to sign in. The password itself is never stored: the service keeps only a salted scrypt hash of it, and never writes passwords to its logs.</li>
@@ -45,8 +45,8 @@
   <ul>
     <li><strong>Vault records.</strong> Records you create with <code>create_vault_record</code> — the title and content you supply, the record id, its creation time, your <code>vault_id</code>, and the account that created it — are stored server-side in the service's database, on its private storage volume. They are stored until you delete them (see "Your choices"). Share entries you create through an approved share hold (a share token, the record id, and its creation time) are stored the same way and are removed when the record is deleted.</li>
     <li><strong>Account and sign-in data.</strong> Your username, a salted scrypt hash of your password, an internal account identifier, and your account's creation time, stored until you delete your account. For each app you connect, the service also stores that app's OAuth client registration and the access and refresh tokens issued to it; tokens are stored only as SHA-256 hashes and expire after one hour (access) and 30 days (refresh), or immediately when you delete your account.</li>
-    <li><strong>Hold records.</strong> When a call is held, the call's tool name, arguments, verdict, state, approver label, the account that created the hold, and timestamps are stored on the server's private storage volume. This is required for the service to work: a hold must survive between the evaluation, the decision, and the resume, including across server restarts.</li>
-    <li><strong>Audit log.</strong> An append-only log records <em>every</em> evaluation — the proposed call's tool name, arguments, environment, context, verdict, and timestamp, including calls that are allowed or blocked and never held — and each hold transition (created, approved, declined, executed) with timestamps, for accountability and debugging.</li>
+    <li><strong>Hold records.</strong> When a call is held, the call's tool name, arguments, verdict, state, approver label, and the account that created the hold are stored on the server's private storage volume. This is required for the service to work: a hold must survive between the evaluation, the decision, and the resume, including across server restarts.</li>
+    <li><strong>Audit log.</strong> An append-only log records <em>every</em> evaluation — the proposed call's tool name, arguments, environment, context, verdict, and timestamp, including calls that are allowed or blocked and never held — and each approval, decline and successful resume, with timestamps, for accountability and debugging.</li>
   </ul>
   <p>Server request logs are kept by the hosting provider (Fly.io) for its standard log retention period. Hold records and audit entries are kept until the operator deletes them during routine maintenance; they are not removed when you delete your account, but a deleted account's holds are released so no one can approve or resume them again. Stored data is not used for advertising, profiling, or model training.</p>
 
@@ -61,7 +61,7 @@
   <p>Operator: Manideep Gouraram. Privacy questions and deletion requests: <a href="https://github.com/Mandy8639/reliable-gate/issues">GitHub Issues</a> or <a href="mailto:manideep2ai@gmail.com">manideep2ai@gmail.com</a>.</p>
 
   <h2>Changes</h2>
-  <p>If this policy changes, the updated version will be posted at this URL with a new effective date.</p>
+  <p>If this policy changes, the updated version will be posted at this URL with a new effective date. December 31, 2026: corrected the environment labels and the description of what hold records and the audit log contain. The service itself did not change.</p>
 
   <p><a href="docs.html">Documentation</a> · <a href="index.html">Demo</a></p>
 </main>
