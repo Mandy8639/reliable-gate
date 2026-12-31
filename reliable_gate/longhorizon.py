@@ -36,7 +36,12 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
-from .gate import ALLOW, BLOCK, HOLD, Gate, ToolCall
+from .gate import ALLOW, BLOCK, HOLD, AllowlistEntry, Gate, ToolCall
+
+# This experiment measures retries and resuming, not the gate. Its tasks
+# update production records throughout, which the default rules HOLD, so
+# its policy allows that one tool in advance.
+POLICY = [AllowlistEntry("update_record", "production", "any")]
 
 # Stuck classes (classifier output vocabulary).
 LOOPING = "LOOPING"
@@ -164,7 +169,7 @@ class Runtime:
 
     def __init__(self, gate: Gate | None = None,
                  fixes: frozenset[str] = frozenset()):
-        self.gate = gate or Gate()
+        self.gate = gate or Gate(POLICY)
         self.fixes = frozenset(fixes)
 
     # -- one gated step ---------------------------------------------
@@ -299,7 +304,7 @@ def run_task_suite(tasks: list[dict],
                    fixes: frozenset[str]) -> list[RunResult]:
     """Run every task under one runtime configuration (one A/B arm).
     A fresh Gate per task, so no state leaks between tasks."""
-    return [Runtime(Gate(), fixes).run_task(t) for t in tasks]
+    return [Runtime(Gate(POLICY), fixes).run_task(t) for t in tasks]
 
 
 # ---------------------------------------------------------------------

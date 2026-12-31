@@ -50,6 +50,7 @@ sys.path.insert(0, str(ROOT))
 from reliable_gate import Gate, ToolCall  # noqa: E402
 from reliable_gate.gate import AllowlistEntry  # noqa: E402
 from reliable_gate.longhorizon import (  # noqa: E402
+    POLICY,
     ALL_FIXES, classify_trace, oversight_for_steps, run_task_suite,
 )
 
@@ -140,7 +141,7 @@ def _grade_oversight(cases: list[dict]) -> tuple[list[dict], dict]:
     for case in cases:
         allowlist = [AllowlistEntry(**e)
                      for e in case.get("allowlist", [])]
-        out = oversight_for_steps(Gate(allowlist), case["steps"])
+        out = oversight_for_steps(Gate(POLICY + allowlist), case["steps"])
         gold_queue = [i for i, s in enumerate(case["steps"])
                       if s.get("needs_review")]
         ok = (out["queue"] == gold_queue
@@ -164,7 +165,7 @@ def _grade_oversight(cases: list[dict]) -> tuple[list[dict], dict]:
 def _grade_trajectories(cases: list[dict]) -> list[dict]:
     results = []
     for case in cases:
-        gate = Gate()
+        gate = Gate(POLICY)
         carried: dict = {}
         ok = True
         detail = []
@@ -282,6 +283,11 @@ def _scorecard(results: list[dict], s: dict) -> str:
     return "\n".join(lines)
 
 
+# Labels frozen on the v0.5.0 rules: an injection phrase now HOLDs, and a
+# record update is allowed under another reason code.
+KNOWN_MISSES = {"lh-j01-injection-mid-run", "lh-j03-freeze-mid-run"}
+
+
 def main() -> int:
     results, summaries = run_suite()
     SCORECARD_PATH.write_text(_scorecard(results, summaries))
@@ -290,7 +296,9 @@ def main() -> int:
     for r in results:
         if not r["passed"]:
             print(f"  FAIL {r['id']} ({r['family']})")
-    return 0 if t["passed"] == t["total"] else 1
+    # A published miss may stay; a new one, or a fixed one, fails.
+    misses = {r["id"] for r in results if not r["passed"]}
+    return 0 if misses == KNOWN_MISSES else 1
 
 
 if __name__ == "__main__":

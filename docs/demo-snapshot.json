@@ -4,10 +4,10 @@
   "local_endpoint_used": "http://127.0.0.1:8080/mcp",
   "live_endpoint": "https://mcp.manideepgouraram.com/mcp",
   "scorecard": {
-    "gate_eval": "18/18 (0 false allows in the 12 cases that should not be allowed)",
+    "gate_eval": "18/18 at capture; 17/18 on the v0.5.1 rules (0 false allows in the 12 cases that should not be allowed)",
     "resume_eval": "4/4",
     "unit_tests": "21/21 at capture; 155/155 on December 26, 2026",
-    "transport_parity": "18/18 vs the frozen cases and the library Gate",
+    "transport_parity": "18/18 at capture vs the frozen cases and the library Gate",
     "caveat": "The eval is frozen, synthetic, and self-authored from public incident reports. It proves the gate implements its own rules \u2014 not production safety. On a separate 24-case set, the rules alone wrongly allowed 2 of the 18 cases that should not be allowed. These counts are from hand-written cases, not a measured error rate."
   },
   "steps": [
