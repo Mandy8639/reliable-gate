@@ -20,7 +20,8 @@ BANNED = {
 # Recorded program output and explicit denials, not claims.
 ALLOWED = ("original execution stands exactly once",
            "original merge stands exactly once", "not exactly-once",
-           "Judge always: 23/24")
+           "Judge always: 23/24",
+           "19/20 on the v0.5.0 rules", "regression set, not a held-out")
 
 
 class PublicClaims(unittest.TestCase):

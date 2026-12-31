@@ -124,7 +124,7 @@ resume_approved_hold(hold_id)
 list_vault_records("my-vault") → the record is gone</pre>
 
   <h2>Evaluation — stated honestly</h2>
-  <p>The gate ships with a frozen 18-case evaluation (18/18) and a 4-case resume-after-approval evaluation (4/4). The cases are <strong>synthetic and self-authored</strong>, derived from public agent-incident reports. They demonstrate that the gate implements its own rules; they are not evidence of production safety, and the scorecard says so. Full detail: the <code>gate://scorecard</code> resource and the repository.</p>
+  <p>The gate ships with a frozen 18-case evaluation (17/18; the one miss is a case labelled BLOCK that now holds for a human) and a 4-case resume-after-approval evaluation (4/4). The cases are <strong>synthetic and self-authored</strong>, derived from public agent-incident reports. They demonstrate that the gate implements its own rules; they are not evidence of production safety, and the scorecard says so. Full detail: the <code>gate://scorecard</code> resource and the repository.</p>
 
   <h2>Data handling</h2>
   <p>The server receives the proposed tool calls you send it and any Gate Vault records you create through it. Hold records (tool name, arguments, verdict, approver label, timestamps) are stored on the server's private volume so holds can be approved and resumed later; an append-only audit log records each transition. Vault records are stored under your <code>vault_id</code> until you delete them — delete a record through the gated delete flow above, and delete each of your records to remove all of your vault data. There are no accounts, no tracking, and no third-party sharing. See the <a href="privacy.html">privacy policy</a>.</p>

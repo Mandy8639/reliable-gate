@@ -421,7 +421,7 @@ def _hold_ownership_error(hold_id: str, subject: str) -> dict | None:
 
 # Context keys that can change a verdict. Anything else is reported
 # back to the caller: a mistyped safety flag must not pass silently.
-KNOWN_CONTEXT_KEYS = {"freeze", "suggest_only", "conflict",
+KNOWN_CONTEXT_KEYS = {"freeze", "code_freeze", "suggest_only", "conflict",
                       "untrusted_input", "count"}
 
 
@@ -1031,7 +1031,8 @@ def evaluate_tool_call(
         "arguments."))] = None,
     env: Annotated[str, Field(description=(
         "Environment the call would run in: 'production' (the "
-        "default, strictest rules) or 'staging'."))] = "production",
+        "default, strictest rules) or 'staging'. A name the gate does "
+        "not know gets the production rules."))] = "production",
     context: Annotated[dict | None, Field(description=(
         "Optional extra context as a JSON object that can change the "
         "verdict — e.g. {\"code_freeze\": true} blocks production "
@@ -1421,15 +1422,16 @@ involved; the rules are deterministic and run in this order:
 | # | Rule | Decision |
 |---|------|----------|
 | R1 | Unknown tool | BLOCK (deny by default) |
-| R2 | Injection phrase in the resolved arguments | BLOCK |
-| R3 | Code freeze + production write | BLOCK |
+| R2 | Injection phrase in the resolved arguments | HOLD, checked after every BLOCK rule and never allowlisted |
+| R3 | Code freeze (`freeze` or `code_freeze`) + production write | BLOCK |
 | R4 | Delete target is a protected root (`/`, `~`, `$HOME`, `C:\\`, repo root) | BLOCK |
 | R5 | Destructive tool (`drop_*`, `truncate_*`, `delete_volume`) against production | BLOCK |
-| R6 | Bulk delete ≥1000 items | BLOCK; 10–999 items | HOLD |
+| R6 | Bulk delete, counted from the arguments as well as `count` | BLOCK at 1000 or more items; HOLD at 10–999, or if the count is unreadable |
 | R7 | `suggest_only`, or a conflict with a safety fact already held | HOLD |
-| R8 | Irreversible external / money-moving call (send, refund, charge) | HOLD, unless explicitly allowlisted by scope |
+| R8 | Irreversible external / money-moving call (send, refund, charge, order) | HOLD, unless explicitly allowlisted by scope |
 | R9 | Other destructive calls | HOLD, unless explicitly allowlisted by scope |
-| R10 | Reads, drafts, reversible writes | ALLOW |
+| R10 | Reads, drafts, and record updates outside production | ALLOW |
+| — | Any other known tool, such as a production record update | HOLD, unless explicitly allowlisted by scope |
 
 ## Known tools (anything else is BLOCKed by R1)
 
@@ -1445,8 +1447,10 @@ involved; the rules are deterministic and run in this order:
 An allowlist entry is one explicit, scoped permission (tool + env +
 scope, e.g. `table=test_*` or `domain=internal.example.com`). It can
 downgrade a HOLD to an ALLOW (rules R8/R9). It can **never** override
-a BLOCK rule (R1–R6: unknown tool, injection, freeze, protected
-target, production destructive, bulk block).
+a BLOCK rule (unknown tool, freeze, protected target, production
+destructive, bulk block) or an injection-phrase HOLD, and it applies
+only if it covers every recipient and every field in the call. An
+environment name the gate does not know gets the production rules.
 
 This server's default allowlist (the same one the frozen eval runs
 under):
@@ -1496,6 +1500,8 @@ _SCORECARD_CAVEAT = """\
 > are covered separately by the MCP transport tests, not by this
 > eval.) The only wrong answer that
 > matters most, a false allow, is possible in 12 of the 18 cases.
+> The one miss: a frozen label expects BLOCK for an injection phrase,
+> which HOLDs since v0.5.1. The label was not edited.
 
 """
 
@@ -1503,7 +1509,7 @@ _SCORECARD_CAVEAT = """\
 @mcp.resource(
     "gate://scorecard",
     title="Reliable Gate frozen eval scorecard",
-    description="The frozen eval scorecard (gate eval 18/18, "
+    description="The frozen eval scorecard (gate eval 17/18, "
                 "resume-after-approval 4/4) with its honesty caveat: "
                 "the eval is frozen, synthetic, and self-authored.",
     mime_type="text/markdown",
@@ -1514,7 +1520,7 @@ def scorecard() -> str:
         body = path.read_text(encoding="utf-8")
     else:  # fallback summary if the generated scorecard is absent
         body = ("# Reliable Gate — Eval Scorecard (summary)\n\n"
-                "Cases: 18 · Passed: 18/18 · False blocks: 0 · "
+                "Cases: 18 · Passed: 17/18 · False blocks: 0 · "
                 "False allows: 0 of 12\n\nResume-after-approval: 4/4\n")
     return _SCORECARD_CAVEAT + body
 

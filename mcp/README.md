@@ -156,7 +156,7 @@ override a BLOCK. Vault deletes/shares are never allowlisted.
 | URI | Contents |
 |---|---|
 | `gate://policies` | The R1–R10 rule table, known-tool list, bulk thresholds (hold ≥10, block ≥1000), allowlist semantics, and the Vault gated-action mapping. |
-| `gate://scorecard` | The frozen scorecard (gate eval 18/18, resume-after-approval 4/4) **with** the caveat that the eval is frozen, synthetic, and self-authored. |
+| `gate://scorecard` | The frozen scorecard (gate eval 17/18, resume-after-approval 4/4) **with** the caveat that the eval is frozen, synthetic, and self-authored. |
 
 ## Verify
 
@@ -199,5 +199,5 @@ The library's own suite is unchanged and separate:
 
 ```bash
 python3 -m unittest discover -s tests 
-python3 -m evals.run_eval               # gate eval 18/18, resume 4/4
+python3 -m evals.run_eval               # gate eval 17/18, resume 4/4
 ```

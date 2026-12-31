@@ -29,7 +29,9 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Frozen gate eval (18 cases, hash-guarded)
-        run: python -m evals.run_eval
+        run: |
+          python -m evals.run_eval
+          git diff --exit-code SCORECARD.md
 
       - name: Frozen resume eval (4 scenarios, hash-guarded)
         run: python -m evals.run_resume_eval
@@ -48,7 +50,9 @@ jobs:
       # queue, multi-step trajectories. The unit suite also
       # smoke-checks the committed demo snapshot's consistency.
       - name: Frozen Long-Horizon eval (36 cases, hash-guarded)
-        run: python -m evals.run_longhorizon_eval
+        run: |
+          python -m evals.run_longhorizon_eval
+          git diff --exit-code LONGHORIZON_SCORECARD.md
 
       - name: Frozen delegation eval (20 cases, hash-guarded)
         run: python -m evals.run_delegation_eval
