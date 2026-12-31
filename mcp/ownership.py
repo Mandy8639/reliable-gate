@@ -38,6 +38,8 @@ class HoldOwners:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"owners": self._owners}, f,
                       sort_keys=True, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
     def get(self, hold_id: str) -> str | None:
