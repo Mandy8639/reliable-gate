@@ -175,8 +175,10 @@ class GateOAuthProvider:
         info = self.accounts.load_client(client_id)
         if info is None:
             return None
-        name = (OAuthClientInformationFull.model_validate_json(info)
-                .client_name or "").strip()
+        name = OAuthClientInformationFull.model_validate_json(info
+                                                              ).client_name
+        # Drop invisible and direction-changing characters.
+        name = "".join(c for c in name or "" if c.isprintable()).strip()
         return name[:80], redirect_destination(str(params.redirect_uri))
 
     def complete_login(self, state: str, username: str,

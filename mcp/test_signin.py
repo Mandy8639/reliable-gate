@@ -161,6 +161,13 @@ class SignIn(unittest.TestCase):
         self.assertIsNone(S._accounts.authenticate("victim",
                                                    "victim-pass-1"))
 
+    def test_app_name_cannot_hide_or_reorder_text(self):
+        cid = register(client_name="Good\u202e\u200b\n app").json()[
+            "client_id"]
+        state, _ = authorize(cid)
+        self.assertIn("<strong>Good app</strong>", http.get(
+            "/oauth/login", params={"state": state}).text)
+
     def test_pressing_the_button_signs_in(self):
         cid = register().json()["client_id"]
         state, _ = authorize(cid)
