@@ -81,6 +81,9 @@ jobs:
           python mcp/test_hardening.py
           python mcp/test_reviewer_cases.py
 
+      - name: Sign-in consent, hashed secrets, replay, upgrade (v0.5.1)
+        run: python mcp/test_signin.py
+
       # The judge here is a deterministic stand-in, not a live LLM.
       # The run regenerates the scorecard; any change in the published
       # numbers, misses included, fails the build.

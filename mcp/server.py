@@ -282,6 +282,7 @@ REVIEWER_SUBJECT: str | None = None
 if AUTH_ENABLED:
     _accounts = AccountStore(ACCOUNTS_PATH)
     _accounts.purge_expired()
+    _accounts.purge_unused_clients()
     # The owner keeps subject == username, exactly as v0.4 stamped
     # the owner's records and holds, so nothing needs migrating.
     _accounts.seed_user(OWNER_USERNAME, OWNER_PASSWORD,
@@ -623,10 +624,23 @@ button{{margin-top:1rem;padding:.6rem 1rem;font-size:1rem}}
 _SITE_URL = "https://mandy8639.github.io/reliable-gate"
 
 
+# No other site may put these pages in a frame (clickjacking). There is
+# deliberately no form-action rule: browsers apply it to the redirect
+# back to the app and would block sign-in.
+_PAGE_HEADERS = {
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "default-src 'none'; style-src "
+                               "'unsafe-inline'; base-uri 'none'; "
+                               "frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+
+
 def _page(title: str, body: str, status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(_PAGE.format(title=html.escape(title), body=body,
                                      site=_SITE_URL),
-                        status_code=status_code)
+                        status_code=status_code, headers=_PAGE_HEADERS)
 
 
 def _alert(message: str) -> str:
@@ -663,15 +677,42 @@ async def _hash_work(fn, *args):
         lambda: fn(*args), limiter=_hash_limiter)
 
 
+def _consent(state: str) -> tuple[str, str]:
+    """(notice, submit button) naming the app and where the sign-in will
+    be sent. The button carries that destination, and the server
+    refuses a form that does not match the live request."""
+    name, where = _auth_provider.pending_app(state) or ("", "")
+    where = html.escape(where, quote=True)
+    who = (f"An app calling itself <strong>{html.escape(name)}</strong>"
+           if name else "An app that gave no name")
+    notice = (
+        f"<p>{who} is asking to use your Reliable Gate account. If you "
+        f"allow it, access is sent to <strong>{where}</strong>. It will "
+        "be able to read and add vault records, and to approve and run "
+        "held actions, as you.</p>"
+        "<p>If you did not start this from an app you trust, or you do "
+        "not recognise that address, close this page.</p>")
+    return notice, f'name="allow" value="{where}"'
+
+
+def _allowed(form, state: str) -> bool:
+    app = _auth_provider.pending_app(state)
+    return app is not None and str(form.get("allow", "")) == app[1]
+
+
+_NOT_ALLOWED = ("Nothing was shared. Check the app and address below, "
+                "then use the button to allow it.")
+
+
 def _login_body(state: str, error: str = "") -> str:
+    notice, allow = _consent(state)
     signup = ""
     if SIGNUP_ENABLED:
         signup = (f'<p>New here? <a href="/oauth/signup?state='
                   f'{html.escape(state, quote=True)}">Create an '
                   "account</a>.</p>")
     return f"""\
-<p>Sign in to authorize this connection. Your vault records and
-holds are tied to your account.</p>
+{notice}
 {_alert(error)}
 <form method="post" action="/oauth/login">
 <input type="hidden" name="state" value="{html.escape(state, quote=True)}">
@@ -681,7 +722,7 @@ required>
 <label for="password">Password</label>
 <input id="password" type="password" name="password"
 autocomplete="current-password" required>
-<button type="submit">Sign in and authorize</button>
+<button type="submit" {allow}>Sign in and allow</button>
 </form>
 {signup}"""
 
@@ -721,6 +762,11 @@ async def oauth_login_submit(request: Request):
     if _login_ip_limit.blocked(ip) or _login_user_limit.blocked(user_key):
         return _page("Sign in", _login_body(state, _RATE_LIMITED),
                      status_code=429)
+    if not _auth_provider.pending_state_valid(state):
+        return _no_pending_request()
+    if not _allowed(form, state):
+        return _page("Sign in", _login_body(state, _NOT_ALLOWED),
+                     status_code=400)
     redirect_url = await _hash_work(
         _auth_provider.complete_login, state, username,
         str(form.get("password", "")))
@@ -739,9 +785,11 @@ async def oauth_login_submit(request: Request):
 
 
 def _signup_body(state: str, error: str = "", username: str = "") -> str:
+    notice, allow = _consent(state)
     return f"""\
 <p>Create a Reliable Gate account. Your vault records and holds will
 be private to this account.</p>
+{notice}
 {_alert(error)}
 <form method="post" action="/oauth/signup">
 <input type="hidden" name="state" value="{html.escape(state, quote=True)}">
@@ -763,7 +811,7 @@ autocomplete="new-password" required>
 <label><input type="checkbox" name="accept" value="yes" required>
 I agree to the <a href="{_SITE_URL}/terms.html">Terms</a> and have
 read the <a href="{_SITE_URL}/privacy.html">Privacy Policy</a>.</label>
-<button type="submit">Create account and authorize</button>
+<button type="submit" {allow}>Create account and allow</button>
 </form>
 <p>Already have an account? <a href="/oauth/login?state={
 html.escape(state, quote=True)}">Sign in</a>.</p>"""
@@ -797,6 +845,9 @@ async def oauth_signup_submit(request: Request):
     if _signup_ip_limit.blocked(ip) or _signup_global_limit.blocked("all"):
         return _page("Create account", _signup_body(
             state, _RATE_LIMITED, username), status_code=429)
+    if not _allowed(form, state):
+        return _page("Create account", _signup_body(
+            state, _NOT_ALLOWED, username), status_code=400)
     if password != str(form.get("confirm", "")):
         return _page("Create account", _signup_body(
             state, "The two passwords do not match.", username),
@@ -1477,6 +1528,38 @@ class RequestLog:
                   f'ip={ip} ua="{ua}"', file=sys.stderr, flush=True)
 
 
+# Apps such as ChatGPT register from a few shared addresses, so this is
+# set to stop floods, not to meter normal use.
+_register_ip_limit = RateLimiter(limit=60, window_seconds=3600)
+
+
+class RegisterLimit:
+    """ASGI wrapper: at most 60 client registrations an hour from one
+    address. The SDK serves /register and has no hook for this."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] == "http" and scope["method"] == "POST"
+                and scope["path"] == "/register"):
+            ip = _client_ip(Request(scope))
+            if _register_ip_limit.blocked(ip):
+                await JSONResponse(
+                    {"error": "temporarily_unavailable",
+                     "error_description": "Too many registrations from "
+                     "this address. Try again later."},
+                    status_code=429, headers={"Retry-After": "3600"},
+                )(scope, receive, send)
+                return
+            _register_ip_limit.hit(ip)
+        await self.app(scope, receive, send)
+
+
+def build_app():
+    return RequestLog(RegisterLimit(mcp.streamable_http_app()))
+
+
 if __name__ == "__main__":
     print(f"Reliable Gate MCP server v{SERVER_VERSION} on "
           f"http://{HOST}:{PORT}/mcp "
@@ -1499,6 +1582,6 @@ if __name__ == "__main__":
     # Same app and settings FastMCP.run("streamable-http") uses, plus
     # the request log; uvicorn's own access log is off because it only
     # ever sees Fly's proxy address.
-    uvicorn.run(RequestLog(mcp.streamable_http_app()), host=HOST,
-                port=PORT, log_level=mcp.settings.log_level.lower(),
+    uvicorn.run(build_app(), host=HOST, port=PORT,
+                log_level=mcp.settings.log_level.lower(),
                 access_log=False)

@@ -62,6 +62,7 @@ TMP = Path(tempfile.mkdtemp(prefix="rg-mcp-multiuser-"))
 OWNER, OWNER_PW = "gate-owner", "test-only-owner-password"
 REVIEWER, REVIEWER_PW = "reviewer", "test-only-reviewer-password"
 REDIRECT_URI = "http://127.0.0.1:8766/callback"
+ALLOW = "127.0.0.1:8766"  # the value the consent button carries
 FAILURES: list[str] = []
 PASSES = 0
 
@@ -166,7 +167,7 @@ def exchange(http: httpx.Client, base: str, client_id: str,
 def sign_in(http, base, client_id, username, password) -> dict:
     state, verifier = start_authorize(http, base, client_id)
     resp = http.post("/oauth/login", data={
-        "state": state, "username": username, "password": password})
+        "state": state, "allow": ALLOW, "username": username, "password": password})
     if resp.status_code != 302:
         return {}
     return exchange(http, base, client_id, resp.headers["location"],
@@ -176,7 +177,7 @@ def sign_in(http, base, client_id, username, password) -> dict:
 def sign_up(http, base, client_id, username, password) -> dict:
     state, verifier = start_authorize(http, base, client_id)
     resp = http.post("/oauth/signup", data={
-        "state": state, "username": username, "password": password,
+        "state": state, "allow": ALLOW, "username": username, "password": password,
         "confirm": password, "accept": "yes"})
     if resp.status_code != 302:
         return {"_status": resp.status_code, "_body": resp.text}
@@ -267,7 +268,7 @@ def main() -> int:
                                       "password": "short",
                                       "confirm": "short",
                                       "accept": "yes"})):
-            resp = http.post("/oauth/signup", data={"state": state, **form})
+            resp = http.post("/oauth/signup", data={"state": state, "allow": ALLOW, **form})
             check(f"sign-up rejects {label} (400)",
                   resp.status_code == 400, f"got {resp.status_code}")
 
@@ -349,7 +350,7 @@ def main() -> int:
         for _ in range(11):
             state, _ = start_authorize(http, base, client_id)
             statuses.append(http.post("/oauth/login", data={
-                "state": state, "username": "bob",
+                "state": state, "allow": ALLOW, "username": "bob",
                 "password": "wrong-password"}).status_code)
         check("10 bad passwords -> 401s, then 429",
               statuses[:10] == [401] * 10 and statuses[10] == 429,

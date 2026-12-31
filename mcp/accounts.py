@@ -22,10 +22,15 @@ Vault) holding:
   start.
 - ``oauth_clients``: Dynamic Client Registration results, so a
   client such as ChatGPT that registers once per connection keeps a
-  valid ``client_id`` across restarts and deploys.
+  valid ``client_id`` across restarts and deploys. Client secrets
+  are stored by SHA-256 hash only (v0.5.1). A client nobody ever
+  signed in through is removed after ``UNUSED_CLIENT_TTL_SECONDS``.
 - ``access_tokens`` / ``refresh_tokens``: stored by SHA-256 hash of
   the token string, never the token itself, so a copy of the
-  database does not hand out working tokens.
+  database does not hand out working tokens. Every token descended
+  from one sign-in shares a ``family``. Using a rotated-out refresh
+  token again means a copy exists somewhere, so it ends the whole
+  family (v0.5.1).
 
 Authorization codes and in-flight sign-in state stay in memory: they
 live for ten minutes, and losing one only means retrying a sign-in.
@@ -54,6 +59,12 @@ _SCRYPT_DKLEN = 32
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,31}$")
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 256
+UNUSED_CLIENT_TTL_SECONDS = 90 * 24 * 3600
+# A client whose connection drops mid-refresh retries with the old
+# token. Within this window that is refused, as always, but does not
+# end the sign-in.
+REFRESH_RETRY_SECONDS = 60
+_HASHED = "sha256:"
 
 
 class AccountError(ValueError):
@@ -95,6 +106,21 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def hash_client_secret(info_json: str) -> str:
+    """The client record with its secret replaced by a hash. The
+    secret is 256 random bits, so a plain SHA-256 is enough."""
+    info = json.loads(info_json)
+    secret = info.get("client_secret")
+    if not secret or secret.startswith(_HASHED):
+        return info_json
+    info["client_secret"] = _HASHED + token_hash(secret)
+    return json.dumps(info)
+
+
+def client_secret_matches(presented: str, stored: str) -> bool:
+    return hmac.compare_digest(_HASHED + token_hash(presented), stored)
+
+
 def check_new_credentials(username: str, password: str) -> None:
     if not USERNAME_RE.match(username or ""):
         raise AccountError(
@@ -118,6 +144,9 @@ class AccountStore:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # Overwrite deleted content, so replaced secrets do not linger
+        # in the file's free pages.
+        self._conn.execute("PRAGMA secure_delete = ON")
         with self._lock, self._conn:
             self._conn.executescript(
                 "CREATE TABLE IF NOT EXISTS users ("
@@ -143,7 +172,40 @@ class AccountStore:
                 "CREATE INDEX IF NOT EXISTS idx_access_subject"
                 " ON access_tokens (subject);"
                 "CREATE INDEX IF NOT EXISTS idx_refresh_subject"
-                " ON refresh_tokens (subject);")
+                " ON refresh_tokens (subject);"
+                "CREATE TABLE IF NOT EXISTS used_refresh_tokens ("
+                " token_hash TEXT PRIMARY KEY, family TEXT NOT NULL,"
+                " used_at REAL NOT NULL, expires_at INTEGER);")
+            self._upgrade()
+
+    def _upgrade(self) -> None:
+        """Bring a v0.5.0 database up to date in place. Existing
+        clients and tokens keep working. Safe to run on every start."""
+        def missing(table: str, column: str) -> bool:
+            return column not in {r["name"] for r in self._conn.execute(
+                f"PRAGMA table_info({table})")}
+        for table, pair in (("refresh_tokens", "token_hash"),
+                            ("access_tokens", "refresh_hash")):
+            if missing(table, "family"):
+                self._conn.execute(
+                    f"ALTER TABLE {table} ADD COLUMN family TEXT")
+            # Also covers rows an older release wrote after a rollback.
+            self._conn.execute(f"UPDATE {table} SET family = {pair}"
+                               " WHERE family IS NULL")
+        if missing("oauth_clients", "last_used_at"):
+            self._conn.execute(
+                "ALTER TABLE oauth_clients ADD COLUMN last_used_at REAL")
+            # Whether an existing client was ever used is unknown, so
+            # treat them all as used.
+            self._conn.execute("UPDATE oauth_clients SET last_used_at = ?",
+                               (time.time(),))
+        for row in self._conn.execute(
+                "SELECT client_id, info_json FROM oauth_clients").fetchall():
+            hashed = hash_client_secret(row["info_json"])
+            if hashed != row["info_json"]:
+                self._conn.execute(
+                    "UPDATE oauth_clients SET info_json = ?"
+                    " WHERE client_id = ?", (hashed, row["client_id"]))
 
     # -- users -------------------------------------------------------------
     def seed_user(self, username: str, password: str, *, subject: str,
@@ -244,7 +306,7 @@ class AccountStore:
             self._conn.execute(
                 "INSERT OR REPLACE INTO oauth_clients"
                 " (client_id, info_json, created_at) VALUES (?, ?, ?)",
-                (client_id, info_json, time.time()))
+                (client_id, hash_client_secret(info_json), time.time()))
 
     def load_client(self, client_id: str) -> str | None:
         with self._lock:
@@ -263,22 +325,26 @@ class AccountStore:
     def save_grant(self, *, access: str, refresh: str, client_id: str,
                    subject: str | None, scopes: list[str],
                    resource: str | None, access_expires: int,
-                   refresh_expires: int) -> None:
+                   refresh_expires: int, family: str | None = None) -> None:
         a_hash, r_hash = token_hash(access), token_hash(refresh)
         scopes_json = json.dumps(scopes)
+        family = family or r_hash
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO access_tokens (token_hash, client_id, subject,"
-                " scopes, resource, expires_at, refresh_hash)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " scopes, resource, expires_at, refresh_hash, family)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (a_hash, client_id, subject, scopes_json, resource,
-                 access_expires, r_hash))
+                 access_expires, r_hash, family))
             self._conn.execute(
                 "INSERT INTO refresh_tokens (token_hash, client_id, subject,"
-                " scopes, resource, expires_at, access_hash)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                " scopes, resource, expires_at, access_hash, family)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (r_hash, client_id, subject, scopes_json, resource,
-                 refresh_expires, a_hash))
+                 refresh_expires, a_hash, family))
+            self._conn.execute(
+                "UPDATE oauth_clients SET last_used_at = ?"
+                " WHERE client_id = ?", (time.time(), client_id))
 
     def _load_token(self, table: str, token: str) -> dict | None:
         with self._lock:
@@ -303,32 +369,64 @@ class AccountStore:
                                " token_hash = ?", (token_hash(token),))
 
     def delete_refresh(self, token: str) -> None:
-        """Burn a refresh token (rotation). Its paired access token is
-        left to expire on its own, as in v0.4."""
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM refresh_tokens WHERE"
                                " token_hash = ?", (token_hash(token),))
 
-    def revoke_grant(self, token: str) -> None:
-        """Revoke a token and its pair, given either side."""
+    def use_refresh(self, token: str) -> str | None:
+        """Burn a refresh token (rotation) and remember it. Returns its
+        family, or None when it was already gone. Its paired access
+        token is left to expire on its own, as in v0.4."""
         h = token_hash(token)
         with self._lock, self._conn:
-            a = self._conn.execute(
-                "SELECT refresh_hash FROM access_tokens WHERE"
-                " token_hash = ?", (h,)).fetchone()
-            r = self._conn.execute(
-                "SELECT access_hash FROM refresh_tokens WHERE"
-                " token_hash = ?", (h,)).fetchone()
-            hashes = {h}
-            if a and a["refresh_hash"]:
-                hashes.add(a["refresh_hash"])
-            if r and r["access_hash"]:
-                hashes.add(r["access_hash"])
-            for x in hashes:
-                self._conn.execute(
-                    "DELETE FROM access_tokens WHERE token_hash = ?", (x,))
-                self._conn.execute(
-                    "DELETE FROM refresh_tokens WHERE token_hash = ?", (x,))
+            row = self._conn.execute(
+                "SELECT family, expires_at FROM refresh_tokens"
+                " WHERE token_hash = ?", (h,)).fetchone()
+            if row is None:
+                return None
+            self._conn.execute(
+                "DELETE FROM refresh_tokens WHERE token_hash = ?", (h,))
+            self._conn.execute(
+                "INSERT OR REPLACE INTO used_refresh_tokens"
+                " VALUES (?, ?, ?, ?)",
+                (h, row["family"], time.time(), row["expires_at"]))
+        return row["family"]
+
+    def check_replay(self, token: str, now: float | None = None) -> bool:
+        """A refresh token that is not live was presented. If it is a
+        used one, past the retry window, end its whole family."""
+        now = time.time() if now is None else now
+        with self._lock, self._conn:
+            row = self._conn.execute(
+                "SELECT family, used_at FROM used_refresh_tokens"
+                " WHERE token_hash = ?", (token_hash(token),)).fetchone()
+            if row is None or now - row["used_at"] <= REFRESH_RETRY_SECONDS:
+                return False
+            self._delete_family(row["family"])
+        return True
+
+    def _delete_family(self, family: str) -> None:
+        for table in ("access_tokens", "refresh_tokens"):
+            self._conn.execute(
+                f"DELETE FROM {table} WHERE family = ?", (family,))
+
+    def revoke_grant(self, token: str) -> None:
+        """Revoke every token from the same sign-in, given any one."""
+        h = token_hash(token)
+        with self._lock, self._conn:
+            for table in ("access_tokens", "refresh_tokens"):
+                row = self._conn.execute(
+                    f"SELECT family FROM {table} WHERE token_hash = ?",
+                    (h,)).fetchone()
+                if row:
+                    self._delete_family(row["family"])
+
+    def purge_unused_clients(self, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        with self._lock, self._conn:
+            self._conn.execute(
+                "DELETE FROM oauth_clients WHERE last_used_at IS NULL"
+                " AND created_at < ?", (now - UNUSED_CLIENT_TTL_SECONDS,))
 
     def purge_expired(self, now: float | None = None) -> None:
         now = int(now if now is not None else time.time())
@@ -338,6 +436,9 @@ class AccountStore:
                 " AND expires_at < ?", (now,))
             self._conn.execute(
                 "DELETE FROM refresh_tokens WHERE expires_at IS NOT NULL"
+                " AND expires_at < ?", (now,))
+            self._conn.execute(
+                "DELETE FROM used_refresh_tokens WHERE expires_at IS NOT NULL"
                 " AND expires_at < ?", (now,))
 
 

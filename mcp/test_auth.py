@@ -139,6 +139,7 @@ def result_dict(result) -> dict:
 
 
 REDIRECT_URI = "http://127.0.0.1:8765/callback"
+ALLOW = urlparse(REDIRECT_URI).netloc  # what the consent button carries
 
 
 def run_http_checks(port: int) -> str:
@@ -233,14 +234,14 @@ def run_http_checks(port: int) -> str:
           and 'name="password"' in resp.text,
           f"got {resp.status_code}")
     resp = client.post("/oauth/login", data={
-        "state": login_state, "username": OWNER,
+        "state": login_state, "allow": ALLOW, "username": OWNER,
         "password": "wrong-password"})
     check("wrong password refused (401, no code issued)",
           resp.status_code == 401
           and "code=" not in resp.headers.get("location", ""),
           f"got {resp.status_code}")
     resp = client.post("/oauth/login", data={
-        "state": login_state, "username": OWNER, "password": OWNER_PW})
+        "state": login_state, "allow": ALLOW, "username": OWNER, "password": OWNER_PW})
     location = resp.headers.get("location", "")
     query = parse_qs(urlparse(location).query)
     code = query.get("code", [""])[0]
