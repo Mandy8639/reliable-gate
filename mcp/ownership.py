@@ -38,6 +38,8 @@ class HoldOwners:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"owners": self._owners}, f,
                       sort_keys=True, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
     def get(self, hold_id: str) -> str | None:
@@ -52,13 +54,29 @@ class HoldOwners:
         with self._lock:
             if hold_id in self._owners:
                 return
-            self._owners[hold_id] = subject
-            self._persist()
+            self._save({**self._owners, hold_id: subject})
 
-    def count(self, subject: str) -> int:
-        """How many holds this subject owns (v0.5 per-user quota)."""
+    def _save(self, owners: dict[str, str]) -> None:
+        """Save ``owners``, then adopt it: memory never runs ahead of
+        disk. Call with the lock held."""
+        before, self._owners = self._owners, owners
+        try:
+            self._persist()
+        except BaseException:
+            self._owners = before
+            raise
+
+    def holds_of(self, subject: str) -> set[str]:
+        """This subject's hold ids."""
         with self._lock:
-            return sum(1 for s in self._owners.values() if s == subject)
+            return {h for h, s in self._owners.items() if s == subject}
+
+    def forget(self, hold_ids) -> None:
+        """Drop the stamps of holds removed from the hold store."""
+        gone = set(hold_ids)
+        with self._lock:
+            self._save({h: s for h, s in self._owners.items()
+                        if h not in gone})
 
     def release_subject(self, subject: str) -> int:
         """Account deletion (v0.5): drop every stamp for ``subject``.
@@ -67,24 +85,20 @@ class HoldOwners:
         no one can approve or resume them again. Returns how many."""
         with self._lock:
             mine = [h for h, s in self._owners.items() if s == subject]
-            for hold_id in mine:
+            if mine:
                 # A tombstone, not a delete: claim_unowned must never
                 # hand a released hold to the next configured owner.
-                self._owners[hold_id] = "deleted-account"
-            if mine:
-                self._persist()
+                self._save({**self._owners,
+                            **dict.fromkeys(mine, "deleted-account")})
         return len(mine)
 
     def claim_unowned(self, hold_ids, subject: str) -> int:
         """Startup migration: stamp every listed hold that has no
         owner yet with ``subject``. Returns how many were claimed.
         Holds that already have an owner are never touched."""
-        claimed = 0
         with self._lock:
-            for hold_id in hold_ids:
-                if hold_id not in self._owners:
-                    self._owners[hold_id] = subject
-                    claimed += 1
-            if claimed:
-                self._persist()
-        return claimed
+            new = [h for h in dict.fromkeys(hold_ids)
+                   if h not in self._owners]
+            if new:
+                self._save({**self._owners, **dict.fromkeys(new, subject)})
+        return len(new)

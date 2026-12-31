@@ -5,3 +5,8 @@
 # Note: mcp 2.x renamed FastMCP to MCPServer; this server uses the
 # FastMCP API, so the pin stays on the 1.x line.
 mcp==1.30.0
+#
+# requirements.lock pins every transitive dependency with hashes; CI and
+# the image install from it. Rebuild it after changing the pin:
+#   uv pip compile mcp/requirements.txt --python-version 3.12 \
+#     --python-platform linux --generate-hashes -o mcp/requirements.lock

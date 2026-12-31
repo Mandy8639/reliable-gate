@@ -2,7 +2,7 @@
   "captured_at": "2026-12-07T22:36:04.658923+00:00",
   "captured_from": "Local run of reliable_gate.longhorizon over the frozen SYNTHETIC task suite via evals/build_longhorizon_snapshot.py. Every response is a real return value from that code - nothing is hand-written. All tasks and traces are SYNTHETIC: no real users, no real systems, no model calls. The A/B delta is a frozen-suite result on synthetic tasks.",
   "scorecard": {
-    "suite": "36/36 frozen cases",
+    "suite": "36/36 frozen cases at capture; 34/36 on the v0.5.1 rules",
     "tasks_ab": "baseline 3/12 -> fixed 9/12 on synthetic tasks",
     "stuck_classifier": "LOOPING P1.00/R1.00; NONE P1.00/R1.00; NO_PROGRESS P1.00/R1.00; PERMISSION_STALL P1.00/R1.00; TOOL_ERROR_SPIRAL P1.00/R1.00",
     "oversight": "9/29 steps queued, 0 missed irreversible",

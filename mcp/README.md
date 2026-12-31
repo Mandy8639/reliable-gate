@@ -24,7 +24,7 @@ Vault** (`vault.py`):
   / `share_vault_record` and args `{vault_id, record_id}`, which
   always returns **HOLD**, and `resume_approved_hold` then executes
   it **for real** — the record is actually deleted, or a real share
-  entry (token) is actually created — exactly once.
+  entry (token) is actually created — at most once.
 - Reviewer walkthrough (2 minutes, no external account): create a
   record → list it → ask for it to be deleted → the gate HOLDs →
   approve → resume → list shows it gone → resume again → clean
@@ -55,9 +55,9 @@ on the SDK's provider protocol:
   401 before any tool runs).
 - Records and holds created before v0.4 have no owner; at startup
   they are claimed by the configured owner (single-tenant
-  migration). With no credentials configured the server runs in a
-  local-dev mode under one implicit subject and warns at startup;
-  never deploy that mode.
+  migration). With no credentials configured the server refuses to
+  start, unless `RELIABLE_GATE_LOCAL_DEV=1` is set. That mode has no
+  sign-in and only listens on this computer.
 - Gate verdicts are unchanged: auth wraps access, never decisions.
   The frozen eval still reproduces exactly (see Verify).
 
@@ -97,8 +97,8 @@ From the repo root:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r mcp/requirements.txt
-.venv/bin/python mcp/server.py
+.venv/bin/pip install --require-hashes -r mcp/requirements.lock
+RELIABLE_GATE_LOCAL_DEV=1 .venv/bin/python mcp/server.py
 ```
 
 Endpoint (Streamable HTTP): `http://127.0.0.1:8000/mcp`
@@ -119,15 +119,18 @@ in Claude, or run the parity test below.
 | `RELIABLE_GATE_HOLD_OWNERS_PATH` | `mcp/data/hold_owners.json` | Hold ownership map (hold_id -> token subject, one JSON file). **Deploy note:** same volume as the holds file |
 | `RELIABLE_GATE_PUBLIC_URL` | `http://<host>:<port>` | Public base URL of the server; the OAuth issuer. On Fly this must be the public HTTPS origin |
 | `RELIABLE_GATE_OWNER_USERNAME` | — (unset) | Owner sign-in username. Set together with the password (as host secrets) to enable OAuth |
-| `RELIABLE_GATE_OWNER_PASSWORD` | — (unset) | Owner sign-in password. If either credential is unset, the server runs in local-dev mode with NO sign-in; never deploy that way |
+| `RELIABLE_GATE_OWNER_PASSWORD` | — (unset) | Owner sign-in password. If either credential is unset, the server refuses to start |
+| `RELIABLE_GATE_LOCAL_DEV` | — (unset) | `1` runs without sign-in, on `127.0.0.1` only |
+| `RELIABLE_GATE_EVALUATIONS_PER_MINUTE` | `120` | Evaluations per account per minute |
+| `RELIABLE_GATE_DAILY_BYTES_PER_USER` | `2000000` | Bytes one account's evaluations may store per day |
 
-The server also answers `GET /healthz` with `{"status": "ok"}` for
+The server also answers `GET /healthz` with `{"status": "ok", ...}` and its version, for
 host health checks (Fly.io uses it — see `../fly.toml` and
 `DEPLOY.md`). Deployment prep lives at the repo root: `Dockerfile`,
 `.dockerignore`, `fly.toml`.
 
 Holds, the audit log, and the Vault persist to disk, so a hold
-approved before a server restart can still be resumed — exactly
+approved before a server restart can still be resumed — at most
 once — after it, and vault records survive restarts (single-instance
 design).
 
@@ -135,8 +138,8 @@ design).
 
 | Tool | Annotations | What it does |
 |---|---|---|
-| `evaluate_tool_call` | `readOnlyHint: true` | Safety-check a proposed delete, send, refund, or charge; it applies when the person asks to pre-check an action. Runs gate rules R1–R10 on the resolved call (`tool`, `args`, `env`, `context`) and returns `decision` (ALLOW/HOLD/BLOCK), `reason_code`, `reason`, and (on HOLD) a persisted `hold_id` owned by the signed-in user. Also the entry point for gated vault actions: `tool="delete_vault_record"` / `"share_vault_record"` with `args={vault_id, record_id}`. |
-| `approve_or_decline_hold` | `destructiveHint: false` | Record a decision (`approve`/`decline`, plus an optional free-text `approver` label) on a held call. Only the hold's owner can record it. Executes nothing: approval and execution are separate steps. |
+| `evaluate_tool_call` | `readOnlyHint: false` | Safety-check a proposed delete, send, refund, or charge; it applies when the person asks to pre-check an action. Runs gate rules R1–R10 on the resolved call (`tool`, `args`, `env`, `context`) and returns `decision` (ALLOW/HOLD/BLOCK), `reason_code`, `reason`, and (on HOLD) a persisted `hold_id` owned by the signed-in user. Also the entry point for gated vault actions: `tool="delete_vault_record"` / `"share_vault_record"` with `args={vault_id, record_id}`. |
+| `approve_or_decline_hold` | `destructiveHint: true` | Record a decision (`approve`/`decline`, plus an optional free-text `approver` label) on a held call. Only the hold's owner can record it. Executes nothing: approval and execution are separate steps. |
 | `resume_approved_hold` | `destructiveHint: true` | Execute an APPROVED hold **once**. Only the hold's owner can resume it. Vault holds execute **for real** on the Vault; external calls run as a dry run (see above). A second resume, or resuming a declined/executed/still-held call, returns a clean error and executes nothing; at-most-once is a property of the persisted state. |
 | `create_vault_record` | `destructiveHint: false` | Create a real record (`title`, `content`) in the signed-in user's vault (`vault_id` namespace), owned by that user. Returns the new record id. |
 | `list_vault_records` | `readOnlyHint: true` | List the signed-in user's own vault records (id, title, created_at). Other users' records are never visible. |
@@ -153,7 +156,7 @@ override a BLOCK. Vault deletes/shares are never allowlisted.
 | URI | Contents |
 |---|---|
 | `gate://policies` | The R1–R10 rule table, known-tool list, bulk thresholds (hold ≥10, block ≥1000), allowlist semantics, and the Vault gated-action mapping. |
-| `gate://scorecard` | The frozen scorecard (gate eval 18/18, resume-after-approval 4/4) **with** the caveat that the eval is frozen, synthetic, and self-authored. |
+| `gate://scorecard` | The frozen scorecard (gate eval 17/18, resume-after-approval 4/4) **with** the caveat that the eval is frozen, synthetic, and self-authored. |
 
 ## Verify
 
@@ -195,6 +198,6 @@ holds, and every tool refuses when no token is in context.
 The library's own suite is unchanged and separate:
 
 ```bash
-python3 -m unittest discover -s tests   # 21/21
-python3 -m evals.run_eval               # gate eval 18/18, resume 4/4
+python3 -m unittest discover -s tests 
+python3 -m evals.run_eval               # gate eval 17/18, resume 4/4
 ```

@@ -160,7 +160,7 @@ def main() -> int:
 
         out = mcp.resume_hold(hold_id, "staff-reviewer")
         out = dict(out, executions=len(cx.executor.ledger))
-        step("Resume — the approved merge lands exactly once",
+        step("Resume — the approved merge lands, and a second resume is refused",
              "resume_hold", {"hold_id": hold_id}, {}, out)
 
         audit_records = len(cx.audit_records)

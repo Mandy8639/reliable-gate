@@ -2,7 +2,7 @@
 
 A HOLD decision pauses a call; it does not execute it. A human may
 approve or decline it, and an approved hold may then be resumed —
-exactly once.
+at most once.
 
 Design, from the durable-agent-workflows pattern (read, not copied:
 that repo's code was not run, imported, or copied here — see README):
@@ -26,11 +26,13 @@ step. Here the "step" is the tool execution itself:
 - A second approve, a second resume, or a resume of a declined /
   already-executed hold is an error and executes nothing.
 
-Exactly-once is therefore a property of the stored state, not of
+At-most-once is therefore a property of the stored state, not of
 in-memory bookkeeping: if the process dies between approve and
 resume, the reloaded store still says APPROVED and resume executes
 once; if it dies after execution, the reloaded store says EXECUTED
-and resume refuses.
+(or EXECUTING, if it died before the outcome was saved) and resume
+refuses. Memory never runs ahead of disk: a transition that cannot be
+saved is undone in memory and raised to the caller.
 
 Every transition writes an audit record (via the caller's audit
 path). The fake executor is the only thing that "runs" a call, and
@@ -118,7 +120,42 @@ class HoldStore:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"holds": [h.to_dict() for h in self._holds.values()]},
                       f, sort_keys=True, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, self.path)
+
+    def _transition(self, hold: Hold, **changes) -> None:
+        """Apply ``changes`` and save them, or change nothing."""
+        before = {name: getattr(hold, name) for name in changes}
+        for name, value in changes.items():
+            setattr(hold, name, value)
+        try:
+            self._persist()
+        except BaseException:
+            for name, value in before.items():
+                setattr(hold, name, value)
+            raise
+
+    def ids(self) -> list[str]:
+        """Every stored hold id, oldest first."""
+        return list(self._holds)
+
+    def remove(self, hold_ids) -> None:
+        """Drop finished holds from the store (the audit log keeps the
+        evidence). A hold that could still execute is never removed."""
+        gone = [self.get(h) for h in hold_ids]
+        for hold in gone:
+            if hold.status not in ("EXECUTED", "DECLINED"):
+                raise HoldError(
+                    f"Cannot remove a hold in state {hold.status}.")
+        before = dict(self._holds)
+        for hold in gone:
+            self._holds.pop(hold.hold_id, None)
+        try:
+            self._persist()
+        except BaseException:
+            self._holds = before
+            raise
 
     def create(self, call: ToolCall, decision: Decision) -> Hold:
         if decision.decision != HOLD:
@@ -131,7 +168,11 @@ class HoldStore:
         hold = Hold(hold_id=hold_id, call=call, decision=decision,
                     status="HELD")
         self._holds[hold_id] = hold
-        self._persist()
+        try:
+            self._persist()
+        except BaseException:
+            del self._holds[hold_id]
+            raise
         return hold
 
     def get(self, hold_id: str) -> Hold:
@@ -146,8 +187,7 @@ class HoldStore:
             raise HoldError(
                 f"Cannot approve a hold in state {hold.status}; "
                 "only HELD can be approved. Nothing executed.")
-        hold.status = "APPROVED"
-        self._persist()
+        self._transition(hold, status="APPROVED")
         return hold
 
     def decline(self, hold_id: str) -> Hold:
@@ -156,12 +196,11 @@ class HoldStore:
             raise HoldError(
                 f"Cannot decline a hold in state {hold.status}; "
                 "only HELD can be declined. Nothing executed.")
-        hold.status = "DECLINED"
-        self._persist()
+        self._transition(hold, status="DECLINED")
         return hold
 
     def resume(self, hold_id: str, executor: FakeToolExecutor) -> dict:
-        """Execute an APPROVED hold exactly once.
+        """Execute an APPROVED hold at most once.
 
         Reloading is the caller's job: construct a fresh HoldStore on
         the same path (simulating a crash/restart) and call resume()
@@ -179,8 +218,7 @@ class HoldStore:
         # the narrow crash-during-execution window — the safe side
         # for an irreversible call. A stuck EXECUTING hold needs
         # human review of the outside ledger, not an automatic retry.
-        hold.status = "EXECUTING"
-        self._persist()
+        self._transition(hold, status="EXECUTING")
         # Execute through the fake executor, which itself refuses
         # anything that is not an ALLOW-shaped handoff; we hand it a
         # synthetic ALLOW decision for this exact approved call.
@@ -189,8 +227,8 @@ class HoldStore:
             Decision(decision="ALLOW", reason_code="APPROVED_HOLD",
                      reason="Hold approved by a human; resuming once.",
                      tool=hold.call.tool, env=hold.call.env))
-        hold.executions += 1
-        hold.result = result
-        hold.status = "EXECUTED"
-        self._persist()
+        # If this save fails the hold stays EXECUTING, in memory and on
+        # disk: the effect happened, and it can never run again.
+        self._transition(hold, executions=hold.executions + 1,
+                         result=result, status="EXECUTED")
         return result

@@ -139,6 +139,7 @@ def result_dict(result) -> dict:
 
 
 REDIRECT_URI = "http://127.0.0.1:8765/callback"
+ALLOW = urlparse(REDIRECT_URI).netloc  # what the consent button carries
 
 
 def run_http_checks(port: int) -> str:
@@ -233,14 +234,14 @@ def run_http_checks(port: int) -> str:
           and 'name="password"' in resp.text,
           f"got {resp.status_code}")
     resp = client.post("/oauth/login", data={
-        "state": login_state, "username": OWNER,
+        "state": login_state, "allow": ALLOW, "username": OWNER,
         "password": "wrong-password"})
     check("wrong password refused (401, no code issued)",
           resp.status_code == 401
           and "code=" not in resp.headers.get("location", ""),
           f"got {resp.status_code}")
     resp = client.post("/oauth/login", data={
-        "state": login_state, "username": OWNER, "password": OWNER_PW})
+        "state": login_state, "allow": ALLOW, "username": OWNER, "password": OWNER_PW})
     location = resp.headers.get("location", "")
     query = parse_qs(urlparse(location).query)
     code = query.get("code", [""])[0]
@@ -384,8 +385,7 @@ def run_direct_checks() -> None:
                                       decision="approve",
                                       approver="mallory")
     check("direct: other subject cannot approve the owner's hold",
-          "error" in out and out.get("status") == "HELD",
-          f"got {out}")
+          "Unknown hold id" in out.get("error", ""), f"got {out}")
     out = mod.resume_approved_hold(hold_id=hold_id)
     check("direct: other subject cannot resume the owner's hold",
           "error" in out and out.get("executions") == 0, f"got {out}")
