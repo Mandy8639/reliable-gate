@@ -63,6 +63,7 @@ HOLDS_PATH = TMP / "holds.json"
 AUDIT_PATH = TMP / "audit.jsonl"
 VAULT_PATH = TMP / "vault.sqlite3"
 os.environ["RELIABLE_GATE_HOLDS_PATH"] = str(HOLDS_PATH)
+os.environ["RELIABLE_GATE_LOCAL_DEV"] = "1"
 os.environ["RELIABLE_GATE_AUDIT_PATH"] = str(AUDIT_PATH)
 os.environ["RELIABLE_GATE_VAULT_PATH"] = str(VAULT_PATH)
 os.environ["RELIABLE_GATE_HOLD_OWNERS_PATH"] = str(TMP / "hold_owners.json")
@@ -100,6 +101,7 @@ def free_port() -> int:
 def start_server(port: int) -> subprocess.Popen:
     env = dict(os.environ)
     env["RELIABLE_GATE_MCP_HOST"] = "127.0.0.1"
+    env["RELIABLE_GATE_LOCAL_DEV"] = "1"
     env["RELIABLE_GATE_MCP_PORT"] = str(port)
     env["RELIABLE_GATE_HOLDS_PATH"] = str(HOLDS_PATH)
     env["RELIABLE_GATE_AUDIT_PATH"] = str(AUDIT_PATH)

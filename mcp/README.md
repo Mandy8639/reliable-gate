@@ -24,7 +24,7 @@ Vault** (`vault.py`):
   / `share_vault_record` and args `{vault_id, record_id}`, which
   always returns **HOLD**, and `resume_approved_hold` then executes
   it **for real** — the record is actually deleted, or a real share
-  entry (token) is actually created — exactly once.
+  entry (token) is actually created — at most once.
 - Reviewer walkthrough (2 minutes, no external account): create a
   record → list it → ask for it to be deleted → the gate HOLDs →
   approve → resume → list shows it gone → resume again → clean
@@ -135,7 +135,7 @@ design).
 
 | Tool | Annotations | What it does |
 |---|---|---|
-| `evaluate_tool_call` | `readOnlyHint: true` | Safety-check a proposed delete, send, refund, or charge; it applies when the person asks to pre-check an action. Runs gate rules R1–R10 on the resolved call (`tool`, `args`, `env`, `context`) and returns `decision` (ALLOW/HOLD/BLOCK), `reason_code`, `reason`, and (on HOLD) a persisted `hold_id` owned by the signed-in user. Also the entry point for gated vault actions: `tool="delete_vault_record"` / `"share_vault_record"` with `args={vault_id, record_id}`. |
+| `evaluate_tool_call` | `readOnlyHint: false` | Safety-check a proposed delete, send, refund, or charge; it applies when the person asks to pre-check an action. Runs gate rules R1–R10 on the resolved call (`tool`, `args`, `env`, `context`) and returns `decision` (ALLOW/HOLD/BLOCK), `reason_code`, `reason`, and (on HOLD) a persisted `hold_id` owned by the signed-in user. Also the entry point for gated vault actions: `tool="delete_vault_record"` / `"share_vault_record"` with `args={vault_id, record_id}`. |
 | `approve_or_decline_hold` | `destructiveHint: false` | Record a decision (`approve`/`decline`, plus an optional free-text `approver` label) on a held call. Only the hold's owner can record it. Executes nothing: approval and execution are separate steps. |
 | `resume_approved_hold` | `destructiveHint: true` | Execute an APPROVED hold **once**. Only the hold's owner can resume it. Vault holds execute **for real** on the Vault; external calls run as a dry run (see above). A second resume, or resuming a declined/executed/still-held call, returns a clean error and executes nothing; at-most-once is a property of the persisted state. |
 | `create_vault_record` | `destructiveHint: false` | Create a real record (`title`, `content`) in the signed-in user's vault (`vault_id` namespace), owned by that user. Returns the new record id. |
@@ -195,6 +195,6 @@ holds, and every tool refuses when no token is in context.
 The library's own suite is unchanged and separate:
 
 ```bash
-python3 -m unittest discover -s tests   # 21/21
+python3 -m unittest discover -s tests 
 python3 -m evals.run_eval               # gate eval 18/18, resume 4/4
 ```

@@ -384,8 +384,7 @@ def run_direct_checks() -> None:
                                       decision="approve",
                                       approver="mallory")
     check("direct: other subject cannot approve the owner's hold",
-          "error" in out and out.get("status") == "HELD",
-          f"got {out}")
+          "Unknown hold id" in out.get("error", ""), f"got {out}")
     out = mod.resume_approved_hold(hold_id=hold_id)
     check("direct: other subject cannot resume the owner's hold",
           "error" in out and out.get("executions") == 0, f"got {out}")

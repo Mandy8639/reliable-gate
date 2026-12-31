@@ -315,8 +315,9 @@ def main() -> int:
             ("approve_or_decline_hold", {"hold_id": hold_a,
                                           "decision": "approve"}),
             ("list_vault_records", {"vault_id": "v"})])
-        check("bob cannot approve alice's hold",
-              "different signed-in user" in out[0].get("error", ""),
+        check("bob cannot approve alice's hold, or learn it exists",
+              "Unknown hold id" in out[0].get("error", "")
+              and out[0].get("status") == "UNKNOWN",
               f"got {out[0]}")
         check("bob's same-named vault is empty", out[1].get("count") == 0,
               f"got {out[1]}")
@@ -353,6 +354,22 @@ def main() -> int:
         check("10 bad passwords -> 401s, then 429",
               statuses[:10] == [401] * 10 and statuses[10] == 429,
               f"got {statuses}")
+
+        # -- 5a. token audience --------------------------------------------
+        from accounts import AccountStore
+        store, later = AccountStore(str(TMP / "accounts.sqlite3")), int(
+            time.time()) + 3600
+        me = store.load_access(alice["access_token"])["subject"]
+        for name, resource in (("right-aud", f"{base}/mcp"),
+                               ("wrong-aud", "https://other.example/mcp")):
+            store.save_grant(
+                access=name, refresh=name + "-r", client_id=client_id,
+                subject=me, scopes=["gate"], resource=resource,
+                access_expires=later, refresh_expires=later)
+        check("a token issued for this server is accepted",
+              mcp_status(base, "right-aud") == 200)
+        check("a token issued for another server is refused",
+              mcp_status(base, "wrong-aud") == 401)
 
         # -- 5. restart persistence ----------------------------------------
         stop_server(proc)

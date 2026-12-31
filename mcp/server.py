@@ -14,7 +14,7 @@ Tools (6) and resources (exactly 2):
                                decline mode — a decline permanently
                                cancels the held call)
 - ``resume_approved_hold``    (destructive — executes an approved
-                               hold exactly once; see below)
+                               hold at most once; see below)
 - ``create_vault_record``     (state-changing, not destructive)
 - ``list_vault_records``      (read-only)
 - ``get_vault_record``        (read-only)
@@ -33,7 +33,7 @@ vault record is not a direct tool: it goes through
 ``share_vault_record``), which always HOLDs it in the server layer,
 and ``resume_approved_hold`` then executes it FOR REAL against the
 Vault — the record is actually deleted / a real share entry is
-actually created — exactly once.
+actually created — at most once.
 
 v0.4: OAuth sign-in and ownership (what changed and why):
 Anthropic's directory review of v0.3 required the server to sit
@@ -109,8 +109,10 @@ Configuration (environment variables, local-dev defaults):
 - ``RELIABLE_GATE_OWNER_USERNAME`` / ``RELIABLE_GATE_OWNER_PASSWORD``
                                the single-tenant sign-in credentials.
                                Set both (as host secrets) to enable
-                               OAuth; if either is unset the server
-                               runs in local-dev mode with NO sign-in.
+                               OAuth; without them the server refuses
+                               to start.
+- ``RELIABLE_GATE_LOCAL_DEV``  ``1`` runs without sign-in, on
+                               127.0.0.1 only
 
 - ``RELIABLE_GATE_ACCOUNTS_PATH`` default ``mcp/data/accounts.sqlite3``
 - ``RELIABLE_GATE_REVIEWER_USERNAME`` / ``RELIABLE_GATE_REVIEWER_PASSWORD``
@@ -133,6 +135,7 @@ import json
 import os
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -163,12 +166,13 @@ sys.path.insert(0, str(HERE))  # for the sibling modules
 from reliable_gate import (  # noqa: E402
     AllowlistEntry, Decision, Gate, HoldError, HoldStore, ToolCall,
 )
-from reliable_gate.audit import FakeToolExecutor, append_audit, audit_record  # noqa: E402
+from reliable_gate.audit import FakeToolExecutor, audit_record  # noqa: E402
 from reliable_gate.gate import (  # noqa: E402
     BULK_BLOCK_THRESHOLD, BULK_HOLD_THRESHOLD, KNOWN_TOOLS,
 )
 from accounts import AccountError, AccountStore, RateLimiter  # noqa: E402
 from auth_provider import GateOAuthProvider  # noqa: E402
+from limits import AuditLog, DailyBudget, disk_used_fraction  # noqa: E402
 from ownership import HoldOwners  # noqa: E402
 from vault import DispatchExecutor, VaultError, VaultStore  # noqa: E402
 
@@ -196,6 +200,19 @@ PUBLIC_URL = os.environ.get(
 OWNER_USERNAME = os.environ.get("RELIABLE_GATE_OWNER_USERNAME", "")
 OWNER_PASSWORD = os.environ.get("RELIABLE_GATE_OWNER_PASSWORD", "")
 AUTH_ENABLED = bool(OWNER_USERNAME and OWNER_PASSWORD)
+# Fail closed: without credentials there is no sign-in, so the server
+# refuses to start unless local development is asked for by name, and
+# even then only on this computer.
+LOCAL_DEV = os.environ.get("RELIABLE_GATE_LOCAL_DEV", "").strip() == "1"
+if not AUTH_ENABLED:
+    if OWNER_USERNAME or OWNER_PASSWORD or not LOCAL_DEV:
+        sys.exit("Refusing to start: set both RELIABLE_GATE_OWNER_USERNAME "
+                 "and RELIABLE_GATE_OWNER_PASSWORD. For local development "
+                 "without sign-in, set RELIABLE_GATE_LOCAL_DEV=1.")
+    if HOST not in ("127.0.0.1", "localhost", "::1"):
+        sys.exit("Refusing to start: RELIABLE_GATE_LOCAL_DEV=1 turns "
+                 "sign-in off, so the server must listen on 127.0.0.1, "
+                 f"not {HOST}.")
 # With auth disabled (local dev only), every call runs as this one
 # implicit subject, so ownership checks still execute end to end.
 DEV_SUBJECT = "local-dev"
@@ -217,9 +234,20 @@ MAX_USERS = int(os.environ.get("RELIABLE_GATE_MAX_USERS", "1000"))
 MAX_RECORDS_PER_USER = 200
 MAX_TITLE_CHARS = 200
 MAX_CONTENT_CHARS = 20_000
-MAX_HOLDS_PER_USER = 500
+MAX_HOLDS_PER_USER = 500          # unfinished holds
+MAX_FINISHED_HOLDS_PER_USER = 500  # older ones leave holds.json; the
+#                                    audit log keeps their history
+MAX_CALL_CHARS = 16_000           # tool + args + env + context, as JSON
+MAX_APPROVER_CHARS = 200
+EVALUATIONS_PER_MINUTE = int(os.environ.get(
+    "RELIABLE_GATE_EVALUATIONS_PER_MINUTE", "120"))
+DAILY_BYTES_PER_USER = int(os.environ.get(
+    "RELIABLE_GATE_DAILY_BYTES_PER_USER", str(2_000_000)))
+AUDIT_FILE_BYTES = 20_000_000     # rotate, never delete
+DISK_WARN_FRACTION = 0.70
+DISK_STOP_FRACTION = 0.90
 
-SERVER_VERSION = "0.5.0"
+SERVER_VERSION = "0.5.1"
 
 # The server's default allowlist — deliberately narrow, and identical
 # to the one the frozen eval runs under (evals/run_eval.py), so MCP
@@ -238,6 +266,10 @@ _gate = Gate(allowlist=DEFAULT_ALLOWLIST)
 _holds = HoldStore(HOLDS_PATH)
 _vault = VaultStore(VAULT_PATH)
 _owners = HoldOwners(HOLD_OWNERS_PATH)
+_audit = AuditLog(AUDIT_PATH, max_bytes=AUDIT_FILE_BYTES)
+_daily_bytes = DailyBudget(DAILY_BYTES_PER_USER)
+_evaluation_limit = RateLimiter(limit=EVALUATIONS_PER_MINUTE,
+                                window_seconds=60)
 _lock = threading.Lock()  # single-instance: serialise state changes
 
 # ---------------------------------------------------------------------------
@@ -316,6 +348,7 @@ TERMINAL_HOLD_STATES = ("EXECUTED", "DECLINED")
 
 def _create_owned_hold(call: ToolCall, decision: Decision, subject: str):
     """Create (or reuse) this subject's hold for a HOLD verdict.
+    Returns ``(hold, created)``.
 
     The core HoldStore keys holds by a content hash of the call, so
     in a multi-user server two users evaluating the identical call
@@ -345,7 +378,7 @@ def _create_owned_hold(call: ToolCall, decision: Decision, subject: str):
         if hold.status in TERMINAL_HOLD_STATES:
             continue
         _owners.set(hold.hold_id, subject)
-        return hold
+        return hold, owner is None
     raise HoldError("Too many holds for this exact call; nothing held.")
 
 
@@ -368,21 +401,70 @@ def _auth_required_error() -> dict:
 
 
 def _hold_ownership_error(hold_id: str, subject: str) -> dict | None:
-    """Error dict when the hold exists but belongs to another
-    subject; None when the caller owns it (or the hold is unknown,
-    in which case the normal HoldStore error path reports it)."""
-    try:
-        _holds.get(hold_id)
-    except HoldError:
+    """None when the caller owns the hold. Otherwise the one answer
+    given for a missing hold and for another user's hold alike, so a
+    hold id never reveals whether someone else's hold exists or what
+    state it is in."""
+    if _owners.get(hold_id) == subject:
         return None
-    if _owners.get(hold_id) != subject:
-        status, executions = _hold_status(hold_id)
-        return {"error": "This hold belongs to a different signed-in "
-                         "user; only its owner can approve, decline, "
-                         "or resume it. Nothing changed.",
-                "hold_id": hold_id, "status": status,
-                "executions": executions}
+    return {"error": f"Unknown hold id: {hold_id[:64]}", "hold_id": hold_id,
+            "status": "UNKNOWN", "executions": 0}
+
+
+# Context keys that can change a verdict. Anything else is reported
+# back to the caller: a mistyped safety flag must not pass silently.
+KNOWN_CONTEXT_KEYS = {"freeze", "suggest_only", "conflict",
+                      "untrusted_input", "count"}
+
+
+def _context_warnings(context: dict) -> list[str]:
+    return [f"Context key '{str(key)[:64]}' is not recognised and did not "
+            "affect this verdict."
+            for key in list(context)[:20] if key not in KNOWN_CONTEXT_KEYS]
+
+
+_disk_warned_at = 0.0
+
+
+def _storage_error() -> str | None:
+    """Warn in the log when the volume passes 70%, and stop taking new
+    work at 90%, so recorded decisions can always still be saved."""
+    global _disk_warned_at
+    used = disk_used_fraction(AUDIT_PATH)
+    if used >= DISK_WARN_FRACTION and time.time() - _disk_warned_at > 3600:
+        _disk_warned_at = time.time()
+        print(f"WARNING: storage volume is {used:.0%} full",
+              file=sys.stderr, flush=True)
+    if used >= DISK_STOP_FRACTION:
+        return ("This server's storage is nearly full, so it is not "
+                "accepting new work. Existing holds can still be decided.")
     return None
+
+
+def _refused(reason_code: str, reason: str, tool: str, env: str) -> dict:
+    """A fail-closed answer for a call that was never evaluated."""
+    out = Decision("BLOCK", reason_code, reason, tool[:200],
+                   env[:200]).to_dict()
+    return {**out, "hold_id": None, "hold_status": None, "error": reason}
+
+
+def _make_room_for_hold(subject: str) -> bool:
+    """Only unfinished holds count toward the quota. Finished ones past
+    the retention limit leave the hold store, oldest first. Call with
+    the lock held."""
+    mine = _owners.holds_of(subject)
+    pending, finished = 0, []
+    for hold_id in _holds.ids():
+        if hold_id in mine:
+            if _holds.get(hold_id).status in TERMINAL_HOLD_STATES:
+                finished.append(hold_id)
+            else:
+                pending += 1
+    excess = len(finished) - MAX_FINISHED_HOLDS_PER_USER
+    if excess >= 50:  # in batches: each removal rewrites the file
+        _holds.remove(finished[:excess])
+        _owners.forget(finished[:excess])
+    return pending < MAX_HOLDS_PER_USER
 
 # ---------------------------------------------------------------------------
 # Vault gated actions — server-layer HOLD mapping (core gate untouched)
@@ -441,8 +523,8 @@ def _vault_decision(call: ToolCall, owner: str) -> Decision:
         call.tool, call.env)
 
 
-def _audit_event(event: str, hold_id: str, status: str,
-                 approver: str = "") -> None:
+def _audit_event(event: str, hold_id: str, status: str, subject: str,
+                 approver: str = "", **extra) -> None:
     """Append a hold-lifecycle record to the same audit JSONL."""
     record = {
         "ts": datetime.now(timezone.utc).isoformat(),
@@ -450,8 +532,10 @@ def _audit_event(event: str, hold_id: str, status: str,
         "hold_id": hold_id,
         "status": status,
         "approver": approver,
+        "subject": subject,
+        **extra,
     }
-    append_audit(AUDIT_PATH, record)
+    _audit.append(record)
 
 
 def _hold_status(hold_id: str) -> tuple[str, int]:
@@ -480,7 +564,7 @@ mcp = FastMCP(
         "have pre-checked before an action runs: it returns ALLOW "
         "when the check passes, HOLD when the call is paused until "
         "a decision is recorded with approve_or_decline_hold (an "
-        "approved hold can then be run exactly once by "
+        "approved hold can then be run at most once by "
         "resume_approved_hold), or BLOCK when the gate refuses the "
         "call and no hold is created. The check evaluates only; it "
         "never executes the proposed call itself. Deleting or "
@@ -497,10 +581,15 @@ mcp = FastMCP(
 )
 
 
+# FastMCP reports the SDK's own version unless told otherwise.
+mcp._mcp_server.version = SERVER_VERSION
+
+
 @mcp.custom_route("/healthz", methods=["GET"])
 async def healthz(request: Request) -> JSONResponse:
     """Plain HTTP health check for the host (Fly.io) — not an MCP tool."""
-    return JSONResponse({"status": "ok", "service": "reliable-gate-mcp"})
+    return JSONResponse({"status": "ok", "service": "reliable-gate-mcp",
+                         "version": SERVER_VERSION})
 
 
 # ---------------------------------------------------------------------------
@@ -796,7 +885,7 @@ async def account_delete_submit(request: Request) -> HTMLResponse:
         removed = _vault.delete_owner_data(owner=subject)
         released = _owners.release_subject(subject)
         _accounts.delete_user(subject)
-    append_audit(AUDIT_PATH, {
+    _audit.append({
         "ts": datetime.now(timezone.utc).isoformat(),
         "event": "account_deleted",
         "records_deleted": removed["records_deleted"],
@@ -882,6 +971,19 @@ def evaluate_tool_call(
         return _auth_required_error()
     call = ToolCall(tool=tool, args=args or {}, env=env,
                     context=context or {})
+    if _evaluation_limit.blocked(subject):
+        return _refused("RATE_LIMITED", "Too many evaluations from this "
+                        "account. Wait a minute and try again. Not "
+                        "evaluated, so do not run the call.", tool, env)
+    _evaluation_limit.hit(subject)
+    size = len(json.dumps([tool, call.args, env, call.context]))
+    if size > MAX_CALL_CHARS:
+        return _refused("CALL_TOO_LARGE", f"The proposed call is {size} "
+                        f"characters; the limit is {MAX_CALL_CHARS}. Not "
+                        "evaluated, so do not run the call.", tool, env)
+    storage_error = _storage_error()
+    if storage_error:
+        return _refused("STORAGE_FULL", storage_error, tool, env)
     if tool in VAULT_GATED_TOOLS:
         # Server-layer verdict (see _vault_decision); the core gate's
         # frozen rule set is not consulted for vault tools, so frozen
@@ -889,22 +991,39 @@ def evaluate_tool_call(
         decision = _vault_decision(call, subject)
     else:
         decision = _gate.decide(call)
-    append_audit(AUDIT_PATH, audit_record(decision, call))
+    record = {**audit_record(decision, call), "subject": subject}
+    # A hold writes the call a second time, to the hold store.
+    written = len(json.dumps(record)) * (
+        2 if decision.decision == "HOLD" else 1)
+    if not _daily_bytes.spend(subject, written):
+        return _refused("DAILY_LIMIT", "This account has reached its daily "
+                        "storage limit. Not recorded, so do not run the "
+                        "call.", tool, env)
+    _audit.append(record)
     out = decision.to_dict()
     out["hold_id"] = None
     out["hold_status"] = None
+    warnings = _context_warnings(call.context)
+    if warnings:
+        out["warnings"] = warnings
     if decision.decision == "HOLD":
-        if _owners.count(subject) >= MAX_HOLDS_PER_USER:
-            out["error"] = (f"Hold limit reached ({MAX_HOLDS_PER_USER} "
-                            "holds per account). The verdict above "
-                            "stands, but no new hold was created.")
-            return out
         try:
             with _lock:
-                hold = _create_owned_hold(call, decision, subject)
+                if not _make_room_for_hold(subject):
+                    out["error"] = (
+                        f"Hold limit reached ({MAX_HOLDS_PER_USER} "
+                        "unfinished holds per account). The verdict above "
+                        "stands, but no new hold was created. Decline "
+                        "holds you no longer need.")
+                    return out
+                hold, created = _create_owned_hold(
+                    call, decision, subject)
         except HoldError as exc:
             out["error"] = str(exc)
             return out
+        if created:
+            _audit_event("hold_created", hold.hold_id, hold.status,
+                         subject)
         out["hold_id"] = hold.hold_id
         out["hold_status"] = hold.status
     return out
@@ -945,7 +1064,7 @@ def approve_or_decline_hold(
         "a HOLD verdict — it identifies the exact held call."))],
     decision: Annotated[str, Field(description=(
         "The decision on the held call: 'approve' marks it "
-        "APPROVED so it can be resumed exactly once; 'decline' marks "
+        "APPROVED so it can be resumed at most once; 'decline' marks "
         "it DECLINED so it can never execute."))],
     approver: Annotated[str, Field(description=(
         "Optional free-text name or identifier of whoever recorded "
@@ -964,15 +1083,27 @@ def approve_or_decline_hold(
                          f"got '{decision}'. Nothing changed.",
                 "hold_id": hold_id, "status": status,
                 "executions": executions}
+    if len(approver) > MAX_APPROVER_CHARS:
+        status, executions = _hold_status(hold_id)
+        return {"error": f"approver is too long (max {MAX_APPROVER_CHARS} "
+                         "characters). Nothing changed.",
+                "hold_id": hold_id, "status": status,
+                "executions": executions}
     try:
         with _lock:
             hold = (_holds.approve(hold_id) if decision == "approve"
                     else _holds.decline(hold_id))
+    except OSError:
+        status, executions = _hold_status(hold_id)
+        return {"error": "The decision could not be saved. Nothing "
+                         "changed.", "hold_id": hold_id,
+                "status": status, "executions": executions}
     except HoldError as exc:
         status, executions = _hold_status(hold_id)
         return {"error": str(exc), "hold_id": hold_id,
                 "status": status, "executions": executions}
-    _audit_event(f"hold_{decision}d", hold_id, hold.status, approver)
+    _audit_event(f"hold_{decision}d", hold_id, hold.status, subject,
+                 approver)
     return {"hold_id": hold_id, "status": hold.status,
             "approver": approver, "executions": hold.executions,
             "executed": False,
@@ -986,7 +1117,7 @@ def approve_or_decline_hold(
     description=(
         "Resumes a held tool call after it was approved with "
         "approve_or_decline_hold. Only the signed-in user who owns "
-        "the hold can resume it. Executes the held call exactly "
+        "the hold can resume it. Executes the held call at most "
         "once, and only if its stored state is APPROVED. A second "
         "resume, or resuming a declined, already-executed, or "
         "still-held call, returns an error and executes nothing "
@@ -1027,9 +1158,21 @@ def resume_approved_hold(
     # fake executor as an explicit dry run.
     executor = DispatchExecutor(_vault, FakeToolExecutor(),
                                 owner=subject)
+    # Written before anything runs: if the audit log cannot be
+    # written, nothing executes.
+    _audit_event("hold_resume_requested", hold_id,
+                 _hold_status(hold_id)[0], subject)
     try:
         with _lock:
             result = _holds.resume(hold_id, executor)
+    except OSError:
+        status, executions = _hold_status(hold_id)
+        message = ("The outcome could not be saved. The action may have "
+                   "run; check its result before doing anything else."
+                   if status == "EXECUTING" else
+                   "The hold could not be updated. Nothing executed.")
+        return {"error": message, "hold_id": hold_id,
+                "status": status, "executions": executions}
     except (HoldError, VaultError) as exc:
         # VaultError: the vault action itself refused at execution
         # time (e.g. the record vanished after approval). The core
@@ -1037,10 +1180,12 @@ def resume_approved_hold(
         # the executor, so the hold can never execute twice; it
         # stays for human review, per the core's at-most-once design.
         status, executions = _hold_status(hold_id)
+        _audit_event("hold_resume_failed", hold_id, status, subject,
+                     error=str(exc)[:300])
         return {"error": str(exc), "hold_id": hold_id,
                 "status": status, "executions": executions}
     status, executions = _hold_status(hold_id)
-    _audit_event("hold_resumed", hold_id, status)
+    _audit_event("hold_resumed", hold_id, status, subject)
     return {"hold_id": hold_id, "status": status,
             "executions": executions, "result": result}
 
@@ -1092,6 +1237,9 @@ def create_vault_record(
         return {"error": f"content is too long (max {MAX_CONTENT_CHARS} "
                          "characters). Nothing stored."}
     try:
+        storage_error = _storage_error()
+        if storage_error:
+            return {"error": storage_error + " Nothing stored."}
         with _lock:
             if _vault.count_records(owner=subject) >= MAX_RECORDS_PER_USER:
                 return {"error": "Vault record limit reached "
@@ -1238,7 +1386,7 @@ server layer (they are not part of the frozen R1–R10 known-tool set):
 vault, owned by the signed-in user, always HOLDs
 (`VAULT_IRREVERSIBLE_HOLD` / `VAULT_SHARE_HOLD`), never allowlisted,
 and an approved resume executes it for real against the Vault,
-exactly once. A record that is missing, belongs to another vault,
+at most once. A record that is missing, belongs to another vault,
 or is owned by another signed-in user BLOCKs
 (`VAULT_RECORD_NOT_FOUND`); nothing is held. Holds are likewise
 owned: only the signed-in user who created a hold can approve,
@@ -1269,10 +1417,8 @@ _SCORECARD_CAVEAT = """\
 > proves the gate implements its own rules — it is **not** evidence of
 > production safety. (The Gate Vault's real create/delete/share flows
 > are covered separately by the MCP transport tests, not by this
-> eval.) Held-out set E1 (20 further cases, scored
-> separately): gate 19/20, with the sole miss a designed
-> paraphrased-injection case that was still never executed (0 false
-> allows across all 38 cases).
+> eval.) The only wrong answer that
+> matters most, a false allow, is possible in 12 of the 18 cases.
 
 """
 
