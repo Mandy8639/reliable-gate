@@ -2,7 +2,7 @@
   "captured_at": "2026-12-07T16:46:37.516904+00:00",
   "captured_from": "Local run of reliable_gate.codechange (MockCodeChangeMCP over CodeChangeExecutor, temp-dir hold store) via evals/build_codechange_snapshot.py. Every response is a real return value from that code \u2014 nothing is hand-written. The surface is a mock: no real repository, no real merge, no real deploy.",
   "scorecard": {
-    "codechange_eval": "55/55 (0 false allows, 0 false blocks)",
+    "codechange_eval": "55/55",
     "unit_tests": "84/84",
     "audit_records_in_flow": 12,
     "executions_in_flow": 3,
@@ -402,7 +402,7 @@
     },
     {
       "step": 12,
-      "title": "Resume \u2014 the approved merge lands exactly once",
+      "title": "Resume \u2014 the approved merge lands, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {

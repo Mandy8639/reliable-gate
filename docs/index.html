@@ -67,12 +67,12 @@
   also operates a real, persistent store of records you create through
   the connector (<code>create_vault_record</code> /
   <code>list_vault_records</code> / <code>get_vault_record</code>,
-  keyed by your own <code>vault_id</code>). Deleting or sharing a
+  grouped by your own <code>vault_id</code>). Deleting or sharing a
   vault record goes through the same gate — evaluate
   <code>delete_vault_record</code> / <code>share_vault_record</code>,
   get a HOLD, approve, resume — and then executes <strong>for
   real</strong>: the record is actually deleted, or a share entry is
-  actually created, exactly once. Connect to the live endpoint and
+  actually created, at most once. Connect to the live endpoint and
   try it: create a record, delete it through the gate, and list your
   vault — it is gone.</p>
   <p><strong>New in v0.4 (sign-in and ownership):</strong> the server
@@ -413,7 +413,7 @@
   "captured_at": "2026-12-12T18:42:24.680932+00:00",
   "captured_from": "Local run of reliable_gate.delegation (DelegationService on a ManualClock, in-memory state) via evals/build_delegation_snapshot.py. Every response is a real return value from that code - nothing is hand-written. The surface is a reference implementation: no real identity provider, no OIDC, no real system is touched.",
   "scorecard": {
-    "delegation_eval": "20/20 (0 false allows)",
+    "delegation_eval": "20/20",
     "unit_tests": "149/149",
     "audit_records_in_flow": 10,
     "audit_chain_verifies": true,
@@ -766,11 +766,11 @@
   "local_endpoint_used": "http://127.0.0.1:8080/mcp",
   "live_endpoint": "https://mcp.manideepgouraram.com/mcp",
   "scorecard": {
-    "gate_eval": "18/18 (0 false allows, 0 false blocks)",
+    "gate_eval": "18/18 (0 false allows in the 12 cases that should not be allowed)",
     "resume_eval": "4/4",
-    "unit_tests": "21/21",
+    "unit_tests": "21/21 at capture; 155/155 on December 26, 2026",
     "transport_parity": "18/18 vs the frozen cases and the library Gate",
-    "caveat": "The eval is frozen, synthetic, and self-authored from public incident reports. It proves the gate implements its own rules \u2014 not production safety."
+    "caveat": "The eval is frozen, synthetic, and self-authored from public incident reports. It proves the gate implements its own rules \u2014 not production safety. On a separate 24-case set, the rules alone wrongly allowed 2 of the 18 cases that should not be allowed. These counts are from hand-written cases, not a measured error rate."
   },
   "steps": [
     {
@@ -868,7 +868,7 @@
     },
     {
       "step": 5,
-      "title": "Resume \u2014 the approved refund executes exactly once (fake executor, v1)",
+      "title": "Resume \u2014 the approved refund executes, and a second resume is refused (fake executor, v1)",
       "request": {
         "tool": "resume_approved_hold",
         "arguments": {
@@ -941,7 +941,7 @@
   "captured_at": "2026-12-05T19:16:59.504673+00:00",
   "captured_from": "Local run of reliable_gate.trading (MockTradingMCP over TradingExecutor, temp-dir hold store) via evals/build_trading_snapshot.py. Every response is a real return value from that code \u2014 nothing is hand-written. The surface is a mock: no venue, no real account, no real money.",
   "scorecard": {
-    "trading_eval": "54/54 (0 false allows, 0 false blocks)",
+    "trading_eval": "54/54",
     "unit_tests": "37/37",
     "audit_records_in_flow": 10,
     "executions_in_flow": 4,
@@ -1193,7 +1193,7 @@
     },
     {
       "step": 8,
-      "title": "Resume \u2014 the approved order executes exactly once",
+      "title": "Resume \u2014 the approved order executes, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {
@@ -1308,7 +1308,7 @@
   "captured_at": "2026-12-07T16:46:37.516904+00:00",
   "captured_from": "Local run of reliable_gate.codechange (MockCodeChangeMCP over CodeChangeExecutor, temp-dir hold store) via evals/build_codechange_snapshot.py. Every response is a real return value from that code \u2014 nothing is hand-written. The surface is a mock: no real repository, no real merge, no real deploy.",
   "scorecard": {
-    "codechange_eval": "55/55 (0 false allows, 0 false blocks)",
+    "codechange_eval": "55/55",
     "unit_tests": "84/84",
     "audit_records_in_flow": 12,
     "executions_in_flow": 3,
@@ -1708,7 +1708,7 @@
     },
     {
       "step": 12,
-      "title": "Resume \u2014 the approved merge lands exactly once",
+      "title": "Resume \u2014 the approved merge lands, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {
@@ -1822,7 +1822,7 @@ demo-snapshot.json directly.</p></noscript>
   "captured_at": "2026-12-07T21:39:08.787049+00:00",
   "captured_from": "Local run of reliable_gate.cortex (MockCortexMCP over CortexExecutor, temp-dir hold store) via evals/build_cortex_snapshot.py. Every response is a real return value from that code - nothing is hand-written. The surface is a mock: no real servers, no real data, and the identity claims are SIMULATED claims objects (no real IdP, no signature check).",
   "scorecard": {
-    "cortex_eval": "25/25 (0 false allows, 0 false blocks)",
+    "cortex_eval": "25/25",
     "by_family": {
       "discovery": "4/4",
       "identity_scope": "7/7",
@@ -2266,7 +2266,7 @@ demo-snapshot.json directly.</p></noscript>
     },
     {
       "step": 11,
-      "title": "Resume - the approved write executes exactly once",
+      "title": "Resume - the approved write executes, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {

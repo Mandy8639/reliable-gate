@@ -2,7 +2,7 @@
   "captured_at": "2026-12-07T21:39:08.787049+00:00",
   "captured_from": "Local run of reliable_gate.cortex (MockCortexMCP over CortexExecutor, temp-dir hold store) via evals/build_cortex_snapshot.py. Every response is a real return value from that code - nothing is hand-written. The surface is a mock: no real servers, no real data, and the identity claims are SIMULATED claims objects (no real IdP, no signature check).",
   "scorecard": {
-    "cortex_eval": "25/25 (0 false allows, 0 false blocks)",
+    "cortex_eval": "25/25",
     "by_family": {
       "discovery": "4/4",
       "identity_scope": "7/7",
@@ -446,7 +446,7 @@
     },
     {
       "step": 11,
-      "title": "Resume - the approved write executes exactly once",
+      "title": "Resume - the approved write executes, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {

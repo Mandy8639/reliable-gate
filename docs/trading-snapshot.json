@@ -2,7 +2,7 @@
   "captured_at": "2026-12-05T19:16:59.504673+00:00",
   "captured_from": "Local run of reliable_gate.trading (MockTradingMCP over TradingExecutor, temp-dir hold store) via evals/build_trading_snapshot.py. Every response is a real return value from that code \u2014 nothing is hand-written. The surface is a mock: no venue, no real account, no real money.",
   "scorecard": {
-    "trading_eval": "54/54 (0 false allows, 0 false blocks)",
+    "trading_eval": "54/54",
     "unit_tests": "37/37",
     "audit_records_in_flow": 10,
     "executions_in_flow": 4,
@@ -254,7 +254,7 @@
     },
     {
       "step": 8,
-      "title": "Resume \u2014 the approved order executes exactly once",
+      "title": "Resume \u2014 the approved order executes, and a second resume is refused",
       "request": {
         "tool": "resume_hold",
         "arguments": {
