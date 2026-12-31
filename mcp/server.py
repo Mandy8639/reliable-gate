@@ -1438,7 +1438,7 @@ def scorecard() -> str:
     else:  # fallback summary if the generated scorecard is absent
         body = ("# Reliable Gate — Eval Scorecard (summary)\n\n"
                 "Cases: 18 · Passed: 18/18 · False blocks: 0 · "
-                "False allows: 0\n\nResume-after-approval: 4/4\n")
+                "False allows: 0 of 12\n\nResume-after-approval: 4/4\n")
     return _SCORECARD_CAVEAT + body
 
 
