@@ -31,9 +31,9 @@ is the remaining path to `https://mcp.manideepgouraram.com/mcp`.
 
 > **v0.4 note (OAuth sign-in — read before deploying v0.4):**
 > Anthropic's directory review requires sign-in, and v0.4 adds it.
-> Three things must be in place at deploy time, or the server starts
-> in local-dev mode with sign-in DISABLED (the startup banner says
-> so in plain words; check `fly logs` after any deploy):
+> Three things must be in place at deploy time. Since v0.5.1 the
+> server refuses to start without the owner credentials (check
+> `fly logs` after any deploy):
 >
 > 1. 👤 **Secrets (Mani only, never in the repo or fly.toml):**
 >    ```bash

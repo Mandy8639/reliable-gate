@@ -20,8 +20,7 @@ primary_region = "iad" # Ashburn, VA — closest Fly region to NJ/NYC
   # The sign-in credentials are NOT set here: they go in Fly secrets
   # (RELIABLE_GATE_OWNER_USERNAME / RELIABLE_GATE_OWNER_PASSWORD, and
   # for directory review RELIABLE_GATE_REVIEWER_USERNAME / _PASSWORD;
-  # see mcp/DEPLOY.md). Without them the server starts in local-dev
-  # mode with sign-in disabled, which must never happen in prod.
+  # see mcp/DEPLOY.md). Without them the server refuses to start.
 
 [http_service]
   internal_port = 8080
