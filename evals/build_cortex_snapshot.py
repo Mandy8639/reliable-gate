@@ -169,7 +169,7 @@ def main() -> int:
 
         out = mcp.resume_hold(hold_id, "ops-lead")
         out = dict(out, executions=len(cx.executor.ledger))
-        step("Resume - the approved write executes exactly once",
+        step("Resume - the approved write executes, and a second resume is refused",
              "resume_hold", {"hold_id": hold_id}, {}, "production", out)
 
         out = mcp.call_tool("teleport_data", {"dataset": "sales"},

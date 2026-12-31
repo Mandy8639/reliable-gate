@@ -127,7 +127,7 @@ host health checks (Fly.io uses it — see `../fly.toml` and
 `.dockerignore`, `fly.toml`.
 
 Holds, the audit log, and the Vault persist to disk, so a hold
-approved before a server restart can still be resumed — exactly
+approved before a server restart can still be resumed — at most
 once — after it, and vault records survive restarts (single-instance
 design).
 
@@ -136,7 +136,7 @@ design).
 | Tool | Annotations | What it does |
 |---|---|---|
 | `evaluate_tool_call` | `readOnlyHint: false` | Safety-check a proposed delete, send, refund, or charge; it applies when the person asks to pre-check an action. Runs gate rules R1–R10 on the resolved call (`tool`, `args`, `env`, `context`) and returns `decision` (ALLOW/HOLD/BLOCK), `reason_code`, `reason`, and (on HOLD) a persisted `hold_id` owned by the signed-in user. Also the entry point for gated vault actions: `tool="delete_vault_record"` / `"share_vault_record"` with `args={vault_id, record_id}`. |
-| `approve_or_decline_hold` | `destructiveHint: false` | Record a decision (`approve`/`decline`, plus an optional free-text `approver` label) on a held call. Only the hold's owner can record it. Executes nothing: approval and execution are separate steps. |
+| `approve_or_decline_hold` | `destructiveHint: true` | Record a decision (`approve`/`decline`, plus an optional free-text `approver` label) on a held call. Only the hold's owner can record it. Executes nothing: approval and execution are separate steps. |
 | `resume_approved_hold` | `destructiveHint: true` | Execute an APPROVED hold **once**. Only the hold's owner can resume it. Vault holds execute **for real** on the Vault; external calls run as a dry run (see above). A second resume, or resuming a declined/executed/still-held call, returns a clean error and executes nothing; at-most-once is a property of the persisted state. |
 | `create_vault_record` | `destructiveHint: false` | Create a real record (`title`, `content`) in the signed-in user's vault (`vault_id` namespace), owned by that user. Returns the new record id. |
 | `list_vault_records` | `readOnlyHint: true` | List the signed-in user's own vault records (id, title, created_at). Other users' records are never visible. |

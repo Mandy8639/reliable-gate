@@ -11,7 +11,8 @@ COPY = [*ROOT.glob("docs/*.html"), *ROOT.glob("docs/*.json"),
         ROOT / "mcp/server.py"]
 BANNED = {
     "exactly once": r"exactly[ -]once",
-    "false allows without the number of cases": r"\b(0|zero) false allows?\b(?! in (the )?\d+)",
+    "false allows without the number of cases": r"\b(0|zero) false allows?\b(?! in (the )?\d+)"
+    r"|false allows?:? 0\b(?! of \d)",
     "held-out result that is not in this repo": r"held-out|19/20|38 cases",
     "prevents prompt injection": r"prevents? prompt injection",
     "old test count": r"21/21(?! at capture)",

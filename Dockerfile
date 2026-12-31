@@ -17,8 +17,8 @@ WORKDIR /app
 
 # Dependencies first (layer caching); server layer only — the
 # reliable_gate core is stdlib-only and needs nothing installed.
-COPY mcp/requirements.txt ./mcp/requirements.txt
-RUN pip install --no-cache-dir -r mcp/requirements.txt
+COPY mcp/requirements.lock ./mcp/requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r mcp/requirements.lock
 
 # The library (untouched), the MCP wrapper, and the scorecard the
 # gate://scorecard resource serves.

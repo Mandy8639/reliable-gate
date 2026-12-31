@@ -23,7 +23,7 @@ jobs:
       # The reliable_gate core is stdlib-only; only the MCP server
       # layer (and its parity suite) needs these pinned dependencies.
       - name: Install MCP server dependencies
-        run: pip install -r mcp/requirements.txt
+        run: pip install --require-hashes -r mcp/requirements.lock
 
       - name: Unit tests (gate + resume)
         run: python -m unittest discover -s tests -v
@@ -74,6 +74,20 @@ jobs:
 
       - name: Multi-user accounts, sign-up, persistence (v0.5)
         run: python mcp/test_multiuser.py
+
+      - name: Limits, hardening and the 8 directory-review cases (v0.5.1)
+        run: |
+          python mcp/test_limits.py
+          python mcp/test_hardening.py
+          python mcp/test_reviewer_cases.py
+
+      # The judge here is a deterministic stand-in, not a live LLM.
+      # The run regenerates the scorecard; any change in the published
+      # numbers, misses included, fails the build.
+      - name: Frozen split eval (24 cases, hash-guarded)
+        run: |
+          python -m evals.run_split_eval
+          git diff --exit-code SPLIT_SCORECARD.md
 
       # AppSec Pack: the Semgrep ruleset must actually execute.
       # The runner asserts the clean fixtures produce zero

@@ -119,7 +119,7 @@ def main() -> int:
 
         out = mcp.resume_hold(hold_id, "demo-reviewer")
         out = dict(out, executions=len(tx.executor.ledger))
-        step("Resume — the approved order executes exactly once",
+        step("Resume — the approved order executes, and a second resume is refused",
              "resume_hold", {"hold_id": hold_id}, {}, out)
 
         out = mcp.call_tool(
