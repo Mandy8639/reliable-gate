@@ -2,6 +2,7 @@
 Run: python mcp/test_hardening.py"""
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -78,6 +79,40 @@ class Hardening(unittest.TestCase):
         self.assertIn("error", out)
         self.assertEqual(out["status"], "HELD")
         self.assertIn("error", S.resume_approved_hold(h))
+
+    def test_audit_failure_after_acting_still_reports_the_result(self):
+        h = self.held(77)["hold_id"]
+        S.approve_or_decline_hold(h, "approve")
+        real = S._audit.append
+
+        def append(record):
+            if record.get("event") == "hold_resumed":
+                raise OSError("disk full")
+            real(record)
+        with mock.patch.object(S._audit, "append", append):
+            out = S.resume_approved_hold(h)
+        self.assertEqual((out["status"], out["executions"]), ("EXECUTED", 1))
+        self.assertIn("audit", out["warnings"][0])
+
+    def test_database_error_in_an_action_is_recorded(self):
+        rec = S.create_vault_record("v", "t")["record_id"]
+        h = S.evaluate_tool_call("delete_vault_record", {
+            "vault_id": "v", "record_id": rec})["hold_id"]
+        S.approve_or_decline_hold(h, "approve")
+        with mock.patch.object(S.DispatchExecutor, "execute",
+                               side_effect=sqlite3.OperationalError("full")):
+            out = S.resume_approved_hold(h)
+        self.assertIn("may have run", out["error"])
+        self.assertEqual(out["status"], "EXECUTING")
+        self.assertEqual(audit()[-1]["event"], "hold_resume_failed")
+
+    def test_hold_is_never_saved_without_its_owner(self):
+        with mock.patch.object(S._owners, "_persist", side_effect=OSError):
+            with self.assertRaises(OSError):
+                self.held(78)
+        self.assertEqual([i for i in S._holds.ids()
+                          if S._owners.get(i) is None], [])
+        self.assertEqual(self.held(78)["hold_status"], "HELD")
 
     def test_oversized_call_is_refused_and_not_stored(self):
         self.held()

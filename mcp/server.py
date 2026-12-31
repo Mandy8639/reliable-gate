@@ -133,6 +133,7 @@ import hashlib
 import html
 import json
 import os
+import sqlite3
 import sys
 import threading
 import time
@@ -172,6 +173,7 @@ from reliable_gate.gate import (  # noqa: E402
 )
 from accounts import AccountError, AccountStore, RateLimiter  # noqa: E402
 from auth_provider import GateOAuthProvider  # noqa: E402
+from reliable_gate.resume import _hold_id  # noqa: E402
 from limits import AuditLog, DailyBudget, disk_used_fraction  # noqa: E402
 from ownership import HoldOwners  # noqa: E402
 from vault import DispatchExecutor, VaultError, VaultStore  # noqa: E402
@@ -371,14 +373,19 @@ def _create_owned_hold(call: ToolCall, decision: Decision, subject: str):
             context["_rg_seq"] = seq
         salted = ToolCall(tool=call.tool, args=call.args, env=call.env,
                           context=context)
-        hold = _holds.create(salted, decision)
-        owner = _owners.get(hold.hold_id)
+        hold_id = _hold_id(salted, decision)
+        owner = _owners.get(hold_id)
         if owner not in (None, subject):
             continue  # cannot happen short of a hash collision
+        # Owner first: a hold saved without one would be handed to the
+        # owner account by claim_unowned on the next start.
+        if owner is None:
+            _owners.set(hold_id, subject)
+        created = hold_id not in _holds.ids()
+        hold = _holds.create(salted, decision)
         if hold.status in TERMINAL_HOLD_STATES:
             continue
-        _owners.set(hold.hold_id, subject)
-        return hold, owner is None
+        return hold, created
     raise HoldError("Too many holds for this exact call; nothing held.")
 
 
@@ -536,6 +543,20 @@ def _audit_event(event: str, hold_id: str, status: str, subject: str,
         **extra,
     }
     _audit.append(record)
+
+
+def _audit_after(event: str, hold_id: str, status: str, subject: str,
+                 **extra) -> bool:
+    """For events after an action may have run. A failed write must not
+    hide the outcome from the caller, so it goes to the server log and
+    returns False instead of raising."""
+    try:
+        _audit_event(event, hold_id, status, subject, **extra)
+        return True
+    except OSError as exc:
+        print(f"WARNING: audit log write failed: {event} {hold_id}: {exc}",
+              file=sys.stderr, flush=True)
+        return False
 
 
 def _hold_status(hold_id: str) -> tuple[str, int]:
@@ -1165,8 +1186,10 @@ def resume_approved_hold(
     try:
         with _lock:
             result = _holds.resume(hold_id, executor)
-    except OSError:
+    except (OSError, sqlite3.Error) as exc:
         status, executions = _hold_status(hold_id)
+        _audit_after("hold_resume_failed", hold_id, status, subject,
+                     error=type(exc).__name__)
         message = ("The outcome could not be saved. The action may have "
                    "run; check its result before doing anything else."
                    if status == "EXECUTING" else
@@ -1180,14 +1203,17 @@ def resume_approved_hold(
         # the executor, so the hold can never execute twice; it
         # stays for human review, per the core's at-most-once design.
         status, executions = _hold_status(hold_id)
-        _audit_event("hold_resume_failed", hold_id, status, subject,
+        _audit_after("hold_resume_failed", hold_id, status, subject,
                      error=str(exc)[:300])
         return {"error": str(exc), "hold_id": hold_id,
                 "status": status, "executions": executions}
     status, executions = _hold_status(hold_id)
-    _audit_event("hold_resumed", hold_id, status, subject)
-    return {"hold_id": hold_id, "status": status,
-            "executions": executions, "result": result}
+    out = {"hold_id": hold_id, "status": status,
+           "executions": executions, "result": result}
+    if not _audit_after("hold_resumed", hold_id, status, subject):
+        out["warnings"] = ["The action ran, but the audit log could not "
+                           "record it."]
+    return out
 
 
 # ---------------------------------------------------------------------------

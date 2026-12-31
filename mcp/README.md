@@ -55,9 +55,9 @@ on the SDK's provider protocol:
   401 before any tool runs).
 - Records and holds created before v0.4 have no owner; at startup
   they are claimed by the configured owner (single-tenant
-  migration). With no credentials configured the server runs in a
-  local-dev mode under one implicit subject and warns at startup;
-  never deploy that mode.
+  migration). With no credentials configured the server refuses to
+  start, unless `RELIABLE_GATE_LOCAL_DEV=1` is set. That mode has no
+  sign-in and only listens on this computer.
 - Gate verdicts are unchanged: auth wraps access, never decisions.
   The frozen eval still reproduces exactly (see Verify).
 
@@ -97,8 +97,8 @@ From the repo root:
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r mcp/requirements.txt
-.venv/bin/python mcp/server.py
+.venv/bin/pip install --require-hashes -r mcp/requirements.lock
+RELIABLE_GATE_LOCAL_DEV=1 .venv/bin/python mcp/server.py
 ```
 
 Endpoint (Streamable HTTP): `http://127.0.0.1:8000/mcp`
@@ -119,9 +119,12 @@ in Claude, or run the parity test below.
 | `RELIABLE_GATE_HOLD_OWNERS_PATH` | `mcp/data/hold_owners.json` | Hold ownership map (hold_id -> token subject, one JSON file). **Deploy note:** same volume as the holds file |
 | `RELIABLE_GATE_PUBLIC_URL` | `http://<host>:<port>` | Public base URL of the server; the OAuth issuer. On Fly this must be the public HTTPS origin |
 | `RELIABLE_GATE_OWNER_USERNAME` | — (unset) | Owner sign-in username. Set together with the password (as host secrets) to enable OAuth |
-| `RELIABLE_GATE_OWNER_PASSWORD` | — (unset) | Owner sign-in password. If either credential is unset, the server runs in local-dev mode with NO sign-in; never deploy that way |
+| `RELIABLE_GATE_OWNER_PASSWORD` | — (unset) | Owner sign-in password. If either credential is unset, the server refuses to start |
+| `RELIABLE_GATE_LOCAL_DEV` | — (unset) | `1` runs without sign-in, on `127.0.0.1` only |
+| `RELIABLE_GATE_EVALUATIONS_PER_MINUTE` | `120` | Evaluations per account per minute |
+| `RELIABLE_GATE_DAILY_BYTES_PER_USER` | `2000000` | Bytes one account's evaluations may store per day |
 
-The server also answers `GET /healthz` with `{"status": "ok"}` for
+The server also answers `GET /healthz` with `{"status": "ok", ...}` and its version, for
 host health checks (Fly.io uses it — see `../fly.toml` and
 `DEPLOY.md`). Deployment prep lives at the repo root: `Dockerfile`,
 `.dockerignore`, `fly.toml`.
