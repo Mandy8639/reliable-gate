@@ -270,6 +270,10 @@ _vault = VaultStore(VAULT_PATH)
 _owners = HoldOwners(HOLD_OWNERS_PATH)
 _audit = AuditLog(AUDIT_PATH, max_bytes=AUDIT_FILE_BYTES)
 _daily_bytes = DailyBudget(DAILY_BYTES_PER_USER)
+# Decisions and resumes have their own allowance, so an account that has
+# used up its evaluations can still finish the holds it has open.
+_event_bytes = DailyBudget(DAILY_BYTES_PER_USER)
+EVENT_BYTES = 1000      # one decision or resume, without its label
 _evaluation_limit = RateLimiter(limit=EVALUATIONS_PER_MINUTE,
                                 window_seconds=60)
 _lock = threading.Lock()  # single-instance: serialise state changes
@@ -544,6 +548,16 @@ def _audit_event(event: str, hold_id: str, status: str, subject: str,
         **extra,
     }
     _audit.append(record)
+
+
+def _too_many_events(hold_id: str, subject: str,
+                     label: str = "") -> dict | None:
+    if _event_bytes.spend(subject, EVENT_BYTES + len(json.dumps(label))):
+        return None
+    status, executions = _hold_status(hold_id)
+    return {"error": "This account has reached its daily limit for "
+                     "decisions and resumes. Nothing changed.",
+            "hold_id": hold_id, "status": status, "executions": executions}
 
 
 def _audit_after(event: str, hold_id: str, status: str, subject: str,
@@ -1162,6 +1176,9 @@ def approve_or_decline_hold(
                          "characters). Nothing changed.",
                 "hold_id": hold_id, "status": status,
                 "executions": executions}
+    refused = _too_many_events(hold_id, subject, approver)
+    if refused is not None:
+        return refused
     try:
         with _lock:
             hold = (_holds.approve(hold_id) if decision == "approve"
@@ -1175,14 +1192,17 @@ def approve_or_decline_hold(
         status, executions = _hold_status(hold_id)
         return {"error": str(exc), "hold_id": hold_id,
                 "status": status, "executions": executions}
-    _audit_event(f"hold_{decision}d", hold_id, hold.status, subject,
-                 approver)
-    return {"hold_id": hold_id, "status": hold.status,
-            "approver": approver, "executions": hold.executions,
-            "executed": False,
-            "message": f"Hold {decision}d by '{approver or 'unspecified'}'. "
-                       "Nothing executed; approval and execution are "
-                       "separate steps."}
+    out = {"hold_id": hold_id, "status": hold.status,
+           "approver": approver, "executions": hold.executions,
+           "executed": False,
+           "message": f"Hold {decision}d by '{approver or 'unspecified'}'. "
+                      "Nothing executed; approval and execution are "
+                      "separate steps."}
+    if not _audit_after(f"hold_{decision}d", hold_id, hold.status, subject,
+                        approver=approver):
+        out["warnings"] = ["The decision was saved, but the audit log could "
+                           "not record it."]
+    return out
 
 
 @mcp.tool(
@@ -1226,6 +1246,9 @@ def resume_approved_hold(
     ownership_error = _hold_ownership_error(hold_id, subject)
     if ownership_error is not None:
         return ownership_error
+    refused = _too_many_events(hold_id, subject)
+    if refused is not None:
+        return refused
     # Resume dispatch: vault holds execute FOR REAL on the Vault,
     # scoped to the hold's owner; legacy external calls keep the
     # fake executor as an explicit dry run.

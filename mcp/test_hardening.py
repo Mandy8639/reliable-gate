@@ -114,6 +114,27 @@ class Hardening(unittest.TestCase):
                           if S._owners.get(i) is None], [])
         self.assertEqual(self.held(78)["hold_status"], "HELD")
 
+    def test_repeated_decisions_cannot_fill_the_log(self):
+        h = self.held(79)["hold_id"]
+        before = len(audit())
+        with mock.patch.object(S, "_event_bytes", S.DailyBudget(20_000),
+                               create=True):
+            for _ in range(60):
+                S.approve_or_decline_hold(h, "approve")
+            for _ in range(60):
+                out = S.resume_approved_hold(h)
+        self.assertLess(len(audit()) - before, 45)
+        self.assertIn("daily", out["error"])
+        self.assertEqual(out["executions"], 0)
+        self.assertEqual(S.resume_approved_hold(h)["executions"], 1)
+
+    def test_approval_is_reported_when_the_audit_write_fails(self):
+        h = self.held(80)["hold_id"]
+        with mock.patch.object(S._audit, "append", side_effect=OSError):
+            out = S.approve_or_decline_hold(h, "approve")
+        self.assertEqual(out["status"], "APPROVED")
+        self.assertIn("audit", out["warnings"][0])
+
     def test_oversized_call_is_refused_and_not_stored(self):
         self.held()
         before = os.path.getsize(S.AUDIT_PATH)
